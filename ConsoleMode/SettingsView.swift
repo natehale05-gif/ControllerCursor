@@ -10,6 +10,9 @@ struct SettingsActions {
 
 enum Pane: String, CaseIterable, Identifiable {
     case general, controller, test, profiles, buttons, pointer, displays, display, games
+    case sound, clipboard, monitor, prompter, optimizer, windows
+    static let controllerPanes: [Pane] = [.general, .controller, .test, .profiles, .buttons, .pointer, .displays, .display, .games]
+    static let toolPanes: [Pane] = [.sound, .clipboard, .monitor, .prompter, .optimizer, .windows]
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -22,6 +25,12 @@ enum Pane: String, CaseIterable, Identifiable {
         case .displays: return "Displays"
         case .display: return "Display & Keyboard"
         case .games: return "Games"
+        case .sound: return "Sound"
+        case .clipboard: return "Clipboard & Snippets"
+        case .monitor: return "System Monitor"
+        case .prompter: return "Teleprompter"
+        case .optimizer: return "Optimizer"
+        case .windows: return "Windows & Capture"
         }
     }
     var icon: String {
@@ -35,6 +44,12 @@ enum Pane: String, CaseIterable, Identifiable {
         case .displays: return "display.2"
         case .display: return "textformat.size"
         case .games: return "flag.checkered"
+        case .sound: return "speaker.wave.2.fill"
+        case .clipboard: return "doc.on.clipboard"
+        case .monitor: return "gauge.with.dots.needle.33percent"
+        case .prompter: return "text.viewfinder"
+        case .optimizer: return "arrow.down.right.and.arrow.up.left"
+        case .windows: return "rectangle.on.rectangle"
         }
     }
     var tint: Color {
@@ -48,6 +63,12 @@ enum Pane: String, CaseIterable, Identifiable {
         case .displays: return .cyan
         case .display: return .teal
         case .games: return .red
+        case .sound: return .pink
+        case .clipboard: return .brown
+        case .monitor: return .green
+        case .prompter: return .yellow
+        case .optimizer: return .mint
+        case .windows: return .blue
         }
     }
 }
@@ -66,7 +87,9 @@ struct SettingsView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: $pane) {
-                ForEach(Pane.allCases) { p in
+                ForEach([("Controller", Pane.controllerPanes), ("Tools", Pane.toolPanes)], id: \.0) { section in
+                Section(section.0) {
+                ForEach(section.1) { p in
                     Label {
                         Text(p.title)
                     } icon: {
@@ -77,6 +100,8 @@ struct SettingsView: View {
                             .background(RoundedRectangle(cornerRadius: 5).fill(p.tint.gradient))
                     }
                     .tag(p)
+                }
+                }
                 }
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210)
@@ -92,6 +117,12 @@ struct SettingsView: View {
                 case .pointer: PointerPane(settings: settings)
                 case .displays: DisplaysPane(settings: settings)
                 case .display: DisplayPane(settings: settings)
+                case .sound: SoundPane(settings: settings)
+                case .clipboard: ClipboardPane(settings: settings)
+                case .monitor: MonitorPane(settings: settings)
+                case .prompter: PrompterPane(settings: settings)
+                case .optimizer: OptimizerPane(settings: settings)
+                case .windows: WindowsToolPane(settings: settings)
                 }
             }
             .navigationTitle((pane ?? .general).title)

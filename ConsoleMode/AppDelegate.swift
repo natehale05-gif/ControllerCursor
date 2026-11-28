@@ -1,4 +1,6 @@
 import AppKit
+import Carbon
+import CoreAudio
 import Combine
 import ServiceManagement
 import SwiftUI
@@ -31,6 +33,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
     private let wheel = QuickWheel()
     private let controlCenter = ControlCenter()
     private var wheelShowWork: DispatchWorkItem?
+    private let clipboardPanel = ClipboardPanel()
+    private let switcher = WindowSwitcher()
+    private let dropZone = DropZone()
+    private var micItem: NSStatusItem?
     private var lowBatteryWarned = false
 
     private var statusItem: NSStatusItem!
@@ -71,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         controlCenter.onClose = { [weak self] in self?.updateCursorVisibility(); self?.refreshHints() }
         controllers.start()
         settings.startCloudSync()
+        startTools()
 
         voice.onUpdate = { [weak self] text in self?.voiceCaption.update(text) }
         voice.shouldType = { [weak self] in !(self?.controllers.paused ?? false) }
@@ -129,6 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        SoundManager.shared.stopAll()   // never leave an app muted
         showArrow()
         voice.stop()
         settings.saveNow()
@@ -308,7 +316,84 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         refreshHints()
     }
 
-    var overlayBlocksSticks: Bool { controlCenter.isVisible || wheel.isVisible }
+    var overlayBlocksSticks: Bool { controlCenter.isVisible || wheel.isVisible || clipboardPanel.isVisible || switcher.isVisible }
+
+    // MARK: Tools
+
+    private func startTools() {
+        let clip = ClipboardManager.shared
+        clip.onNewImage = { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { Optimizer.shared.optimizeClipboard() } }
+        Optimizer.shared.report = { [weak self] title, detail in
+            self?.toast.show("\(title) · \(detail)", symbol: "arrow.down.circle.fill", tint: .systemGreen, duration: 2.8)
+        }
+        Optimizer.shared.start()
+        dropZone.start()
+        SystemMonitor.shared.alert = { [weak self] title, detail in
+            self?.toast.show("\(title). \(detail)", symbol: "exclamationmark.triangle.fill", tint: .systemOrange, duration: 6)
+        }
+        SystemMonitor.shared.start()
+        let sound = SoundManager.shared
+        sound.onMicChange = { [weak self] muted in
+            self?.updateMicItem()
+            self?.toast.show(muted ? "Microphone off" : "Microphone on", symbol: muted ? "mic.slash.fill" : "mic.fill",
+                             tint: muted ? .systemRed : .systemGreen, duration: 1.4)
+        }
+        updateMicItem()
+        // Keyboard shortcuts that work in every app
+        let keys = HotKeys.shared
+        keys.register(key: kVK_ANSI_V, command: true, control: true) { [weak self] in self?.runTool(.clipboardHistory) }
+        keys.register(key: kVK_ANSI_V, command: true, option: true, control: true) { [weak self] in self?.runTool(.pastePlainText) }
+        keys.register(key: kVK_ANSI_M, command: true, option: true, control: true) { [weak self] in self?.runTool(.micMute) }
+        keys.register(key: kVK_ANSI_P, command: true, option: true, control: true) { [weak self] in self?.runTool(.teleprompter) }
+        keys.register(key: kVK_Tab, option: true) { [weak self] in
+            guard let self, self.settings.data.tools.windowSwitcher else { return }
+            if self.switcher.isVisible { self.switcher.move(1) } else { self.switcher.show(withOption: true) }
+        }
+    }
+
+    func runTool(_ kind: ActionKind) {
+        if keyboard.isVisible, kind != .micMute { keyboard.hide() }
+        switch kind {
+        case .clipboardHistory: clipboardPanel.toggle()
+        case .pastePlainText: ClipboardManager.shared.pastePlainText()
+        case .windowSwitcher: switcher.isVisible ? switcher.close() : switcher.show()
+        case .micMute: SoundManager.shared.toggleMic()
+        case .teleprompter: Teleprompter.shared.toggle()
+        default: break
+        }
+        controllers.rumble(0.25)
+        refreshHints()
+    }
+
+    /// A red mic in the menu bar while the microphone is muted
+    private func updateMicItem() {
+        let show = SoundManager.shared.micMuted && settings.data.tools.showMicIndicator
+        if show, micItem == nil {
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+            let img = NSImage(systemSymbolName: "mic.slash.fill", accessibilityDescription: "Microphone muted")?
+                .withSymbolConfiguration(.init(paletteColors: [.systemRed]))
+            item.button?.image = img
+            item.button?.target = self
+            item.button?.action = #selector(toggleMicFromMenu)
+            item.button?.toolTip = "Microphone muted — click to unmute"
+            micItem = item
+        } else if !show, let item = micItem {
+            NSStatusBar.system.removeStatusItem(item)
+            micItem = nil
+        }
+    }
+
+    @objc private func toggleMicFromMenu() { SoundManager.shared.toggleMic() }
+    @objc private func menuClipboard() { runTool(.clipboardHistory) }
+    @objc private func menuSwitcher() { runTool(.windowSwitcher) }
+    @objc private func menuPrompter() { runTool(.teleprompter) }
+    @objc private func menuKeepAwake(_ sender: NSMenuItem) {
+        if sender.tag == 0 { KeepAwake.shared.turnOff() }
+        else { KeepAwake.shared.turnOn(minutes: sender.tag < 0 ? nil : sender.tag) }
+        refreshStatus()
+    }
+    @objc private func menuOutput(_ sender: NSMenuItem) { SoundManager.shared.setDefaultOutput(AudioDeviceID(sender.tag)) }
+    @objc private func menuInput(_ sender: NSMenuItem) { SoundManager.shared.setDefaultInput(AudioDeviceID(sender.tag)) }
 
     func controllerConnected(name: String) {
         var text = "\(name) connected"
@@ -461,7 +546,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
     func pointerMovedByController() { keyboard.clearFocus() }
 
     /// The keyboard or Control Center is open, so buttons and the left stick drive it
-    var keyboardVisible: Bool { keyboard.isVisible || controlCenter.isVisible }
+    var keyboardVisible: Bool {
+        keyboard.isVisible || controlCenter.isVisible || clipboardPanel.isVisible || switcher.isVisible || Teleprompter.shared.isVisible
+    }
 
     func toggleKeyboard() {
         keyboard.keySize = CGFloat(settings.data.keyboardKeySize)
@@ -474,6 +561,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         if controlCenter.isVisible {
             if down, controlCenter.handle(button) { controllers.rumble(0.25) }
             return true
+        }
+        if clipboardPanel.isVisible {
+            if down, clipboardPanel.handle(button) { controllers.rumble(0.2) }
+            return true
+        }
+        if switcher.isVisible {
+            if down, switcher.handle(button) { controllers.rumble(0.2) }
+            return true
+        }
+        if !keyboard.isVisible {
+            // Teleprompter: ✕ play/pause, D-pad lines and speed, △ restart, ○ close; everything else works as usual
+            guard Teleprompter.shared.isVisible else { return false }
+            guard down else { return [.cross, .up, .down, .left, .right, .triangle, .circle].contains(button) }
+            if Teleprompter.shared.handle(button) { controllers.rumble(0.2); return true }
+            return false
         }
         // ✕ types the highlighted key after D-pad navigation; otherwise it clicks under the circle
         if button == .cross {
@@ -727,6 +829,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         profItem.submenu = profMenu
         menu.addItem(profItem)
         menu.addItem(item("Show Keyboard", #selector(menuKeyboard)))
+        menu.addItem(.separator())
+        menu.addItem(item("Clipboard History   ⌃⌘V", #selector(menuClipboard)))
+        menu.addItem(item("Window Switcher   ⌥⇥", #selector(menuSwitcher)))
+        menu.addItem(item(Teleprompter.shared.isVisible ? "Close Teleprompter" : "Teleprompter   ⌃⌥⌘P", #selector(menuPrompter)))
+        let sound = SoundManager.shared
+        let mic = item(sound.micMuted ? "Unmute Microphone   ⌃⌥⌘M" : "Mute Microphone   ⌃⌥⌘M", #selector(toggleMicFromMenu))
+        menu.addItem(mic)
+        let outItem = NSMenuItem(title: "Sound Output", action: nil, keyEquivalent: "")
+        let outMenu = NSMenu()
+        for d in sound.outputs {
+            let i = item(d.name, #selector(menuOutput(_:)))
+            i.tag = Int(d.id)
+            i.state = d.id == sound.defaultOutput ? .on : .off
+            outMenu.addItem(i)
+        }
+        outItem.submenu = outMenu
+        menu.addItem(outItem)
+        let inItem = NSMenuItem(title: "Microphone", action: nil, keyEquivalent: "")
+        let inMenu = NSMenu()
+        for d in sound.inputs {
+            let i = item(d.name, #selector(menuInput(_:)))
+            i.tag = Int(d.id)
+            i.state = d.id == sound.defaultInput ? .on : .off
+            inMenu.addItem(i)
+        }
+        inItem.submenu = inMenu
+        menu.addItem(inItem)
+        let awake = KeepAwake.shared
+        let awakeItem = NSMenuItem(title: awake.isOn ? "Keep Awake (on)" : "Keep Awake", action: nil, keyEquivalent: "")
+        let awakeMenu = NSMenu()
+        for (title, tag) in [("Off", 0), ("30 Minutes", 30), ("1 Hour", 60), ("2 Hours", 120), ("Until I Turn It Off", -1)] {
+            let i = item(title, #selector(menuKeepAwake(_:)))
+            i.tag = tag
+            i.state = (tag == 0 && !awake.isOn) || (tag == -1 && awake.forever) ? .on : .off
+            awakeMenu.addItem(i)
+        }
+        awakeItem.submenu = awakeMenu
+        menu.addItem(awakeItem)
         menu.addItem(.separator())
         menu.addItem(item("Check for Updates…", #selector(checkUpdates)))
         menu.addItem(item("Settings…", #selector(openSettings), key: ","))

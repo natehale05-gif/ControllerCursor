@@ -194,6 +194,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
     case windowNextDisplay
     case controlCenter, powerMenu, lockScreen, sleepMac, displaySleep, runShortcut
     case seekBack, seekForward, captions, videoFullScreen
+    case clipboardHistory, pastePlainText, windowSwitcher, micMute, teleprompter
     // Leave it to macOS (PS / Create buttons)
     case appleDefault
     // Custom
@@ -286,6 +287,11 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .seekForward: return "Video: Forward (→)"
         case .captions: return "Video: Captions (C)"
         case .videoFullScreen: return "Video: Full Screen (F)"
+        case .clipboardHistory: return "Clipboard History"
+        case .pastePlainText: return "Paste as Plain Text"
+        case .windowSwitcher: return "Window Switcher"
+        case .micMute: return "Mute Microphone"
+        case .teleprompter: return "Teleprompter"
         case .appleDefault: return "Apple Default"
         case .shortcut: return "Custom Shortcut…"
         }
@@ -300,6 +306,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         ("Windows", [.snapLeft, .snapRight, .snapFill, .snapCenter, .snapTopLeft, .snapTopRight,
                      .snapBottomLeft, .snapBottomRight, .windowNextDisplay]),
         ("System", [.controlCenter, .powerMenu, .lockScreen, .sleepMac, .displaySleep, .runShortcut]),
+        ("Tools", [.clipboardHistory, .pastePlainText, .windowSwitcher, .micMute, .teleprompter]),
         ("Video", [.seekBack, .seekForward, .captions, .videoFullScreen]),
         ("Keys", [.escape, .enter, .delete, .tab, .space, .arrowUp, .arrowDown, .arrowLeft, .arrowRight,
                   .pageUp, .pageDown]),
@@ -411,6 +418,11 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .closeWindow: return "xmark.square"
         case .quitApp: return "xmark.app"
         case .newTab: return "plus.square.on.square"
+        case .clipboardHistory: return "doc.on.clipboard"
+        case .pastePlainText: return "doc.plaintext"
+        case .windowSwitcher: return "rectangle.on.rectangle"
+        case .micMute: return "mic.slash.fill"
+        case .teleprompter: return "text.viewfinder"
         default: return "circle.grid.cross"
         }
     }
@@ -449,6 +461,11 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .captions: return "Captions"
         case .videoFullScreen: return "Full Screen"
         case .playPause: return "Play / Pause"
+        case .clipboardHistory: return "Clipboard"
+        case .pastePlainText: return "Plain Paste"
+        case .windowSwitcher: return "Windows"
+        case .micMute: return "Mic"
+        case .teleprompter: return "Teleprompter"
         default:
             return title.components(separatedBy: " (").first ?? title
         }
