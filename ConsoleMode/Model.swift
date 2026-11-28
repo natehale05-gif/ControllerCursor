@@ -545,6 +545,7 @@ struct SettingsData: Codable, Equatable {
     var keepAwake = true
     /// Quick Menu wheel, clockwise from the top
     var wheel: [ActionKind] = Defaults.wheel
+    var tools = ToolSettings()
     var layoutVersion = 5
     var lightRed = 0.0, lightGreen = 0.35, lightBlue = 1.0
 
@@ -602,6 +603,7 @@ struct SettingsData: Codable, Equatable {
         iCloudSync = (try? c.decode(Bool.self, forKey: .iCloudSync)) ?? d.iCloudSync
         keepAwake = (try? c.decode(Bool.self, forKey: .keepAwake)) ?? d.keepAwake
         if let w = try? c.decode([ActionKind].self, forKey: .wheel), w.count == 8 { wheel = w }
+        tools = (try? c.decode(ToolSettings.self, forKey: .tools)) ?? ToolSettings()
         layoutVersion = (try? c.decode(Int.self, forKey: .layoutVersion)) ?? 1
         if layoutVersion < 2 { Defaults.upgradeToV2(&profiles); layoutVersion = 2 }
         if layoutVersion < 3 { Defaults.upgradeToV3(&profiles); layoutVersion = 3 }
