@@ -236,7 +236,7 @@ final class DynamicIsland: ObservableObject {
             var err: NSDictionary?
             let d = NSAppleScript(source: "tell application \"Music\" to get raw data of artwork 1 of current track")?
                 .executeAndReturnError(&err).data
-            if let img = NSImage(data: d) { nowPlaying?.art = img }
+            if let d, let img = NSImage(data: d) { nowPlaying?.art = img }
         } else {
             var err: NSDictionary?
             guard let s = NSAppleScript(source: "tell application \"Spotify\" to get artwork url of current track")?
