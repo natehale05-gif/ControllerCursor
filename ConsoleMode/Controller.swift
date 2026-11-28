@@ -280,6 +280,8 @@ final class ControllerManager {
     // MARK: Gyro
 
     private var lastStickUse = Date.distantPast
+    private var lastStickHeld = Date.distantPast
+    private var stickHeld = false
     private var gyroRemainder = CGPoint.zero
 
     /// Tilt the controller for fine aiming, like gyro aiming on a PS5
@@ -287,6 +289,9 @@ final class ControllerManager {
         let d = settings.data
         guard d.gyroMode != .off, delegate?.overlayBlocksSticks != true,
               let motion = controller?.motion, motion.hasRotationRate else { return }
+        // The stick and the gyro take turns: no gyro while the stick is pushed, or for a moment after
+        // it's let go (the controller jolts as your thumb comes off)
+        if stickHeld || now.timeIntervalSince(lastStickHeld) < 0.18 { return }
         if d.gyroMode == .afterStick, now.timeIntervalSince(lastStickUse) > 1.2 { return }
         let r = motion.rotationRate
         // Ignore the slight shake of a hand holding still
@@ -561,7 +566,9 @@ final class ControllerManager {
     private func moveWithSticks(_ pad: GCExtendedGamepad, dt: TimeInterval) {
         let d = settings.data
         // Keyboard open: like a PS5, the left stick moves the highlighted key instead of a pointer
-        if hypot(pad.leftThumbstick.xAxis.value, pad.leftThumbstick.yAxis.value) > 0.12 { lastStickUse = Date() }
+        let stickMag = hypot(pad.leftThumbstick.xAxis.value, pad.leftThumbstick.yAxis.value)
+        stickHeld = stickMag > 0.12
+        if stickHeld { lastStickUse = Date(); lastStickHeld = Date() }
         if delegate?.keyboardVisible == true {
             let x = pad.leftThumbstick.xAxis.value, y = pad.leftThumbstick.yAxis.value
             var dir: PadButton?
