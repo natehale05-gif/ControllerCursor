@@ -194,7 +194,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
     case windowNextDisplay
     case controlCenter, powerMenu, lockScreen, sleepMac, displaySleep, runShortcut
     case seekBack, seekForward, captions, videoFullScreen
-    case clipboardHistory, pastePlainText, windowSwitcher, micMute, teleprompter
+    case clipboardHistory, pastePlainText, windowSwitcher, micMute, teleprompter, dynamicIsland
     // Leave it to macOS (PS / Create buttons)
     case appleDefault
     // Custom
@@ -292,6 +292,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .windowSwitcher: return "Window Switcher"
         case .micMute: return "Mute Microphone"
         case .teleprompter: return "Teleprompter"
+        case .dynamicIsland: return "Dynamic Island"
         case .appleDefault: return "Apple Default"
         case .shortcut: return "Custom Shortcut…"
         }
@@ -306,7 +307,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         ("Windows", [.snapLeft, .snapRight, .snapFill, .snapCenter, .snapTopLeft, .snapTopRight,
                      .snapBottomLeft, .snapBottomRight, .windowNextDisplay]),
         ("System", [.controlCenter, .powerMenu, .lockScreen, .sleepMac, .displaySleep, .runShortcut]),
-        ("Tools", [.clipboardHistory, .pastePlainText, .windowSwitcher, .micMute, .teleprompter]),
+        ("Tools", [.clipboardHistory, .pastePlainText, .windowSwitcher, .micMute, .teleprompter, .dynamicIsland]),
         ("Video", [.seekBack, .seekForward, .captions, .videoFullScreen]),
         ("Keys", [.escape, .enter, .delete, .tab, .space, .arrowUp, .arrowDown, .arrowLeft, .arrowRight,
                   .pageUp, .pageDown]),
@@ -423,6 +424,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .windowSwitcher: return "rectangle.on.rectangle"
         case .micMute: return "mic.slash.fill"
         case .teleprompter: return "text.viewfinder"
+        case .dynamicIsland: return "capsule.fill"
         default: return "circle.grid.cross"
         }
     }

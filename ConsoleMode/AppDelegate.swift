@@ -37,6 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
     private let switcher = WindowSwitcher()
     private let dropZone = DropZone()
     private var micItem: NSStatusItem?
+    private var islandWasOn = true
+    private var islandAllWas = false
     private var lowBatteryWarned = false
 
     private var statusItem: NSStatusItem!
@@ -159,6 +161,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         out.crossAnyEdge = d.crossAnyEdge
         controllers.applyTriggers()
         controllers.applyGyro()
+        if d.tools.islandEnabled != islandWasOn || d.tools.islandAllScreens != islandAllWas {
+            islandWasOn = d.tools.islandEnabled
+            islandAllWas = d.tools.islandAllScreens
+            DynamicIsland.shared.start()
+        }
         // Screen size: switch now if the controller is in use
         if appliedScreenScale != d.screenScale {
             appliedScreenScale = d.screenScale
@@ -332,6 +339,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
             self?.toast.show("\(title). \(detail)", symbol: "exclamationmark.triangle.fill", tint: .systemOrange, duration: 6)
         }
         SystemMonitor.shared.start()
+        DynamicIsland.shared.start()
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
+            DynamicIsland.shared.layout()
+        }
         let sound = SoundManager.shared
         sound.onMicChange = { [weak self] muted in
             self?.updateMicItem()
@@ -359,6 +370,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         case .windowSwitcher: switcher.isVisible ? switcher.close() : switcher.show()
         case .micMute: SoundManager.shared.toggleMic()
         case .teleprompter: Teleprompter.shared.toggle()
+        case .dynamicIsland:
+            if DynamicIsland.shared.screen == nil {
+                toast.show("No notch on this Mac. Turn on “Show on displays without a notch” in Dynamic Island settings", symbol: "capsule", on: NSScreen.withPointer)
+            } else { DynamicIsland.shared.toggleExpanded() }
         default: break
         }
         controllers.rumble(0.25)
@@ -548,6 +563,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
     /// The keyboard or Control Center is open, so buttons and the left stick drive it
     var keyboardVisible: Bool {
         keyboard.isVisible || controlCenter.isVisible || clipboardPanel.isVisible || switcher.isVisible || Teleprompter.shared.isVisible
+            || DynamicIsland.shared.expanded
     }
 
     func toggleKeyboard() {
@@ -569,6 +585,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         if switcher.isVisible {
             if down, switcher.handle(button) { controllers.rumble(0.2) }
             return true
+        }
+        if DynamicIsland.shared.expanded, !keyboard.isVisible {
+            guard down else { return true }
+            if DynamicIsland.shared.handle(button) { controllers.rumble(0.2); return true }
+            return false
         }
         if !keyboard.isVisible {
             // Teleprompter: ✕ play/pause, D-pad lines and speed, △ restart, ○ close; everything else works as usual

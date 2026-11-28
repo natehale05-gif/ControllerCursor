@@ -308,3 +308,34 @@ struct WindowsToolPane: View {
         .formStyle(.grouped)
     }
 }
+
+// MARK: - Dynamic Island
+
+struct IslandPane: View {
+    @ObservedObject var settings: AppSettings
+    @ObservedObject var island = DynamicIsland.shared
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Dynamic Island around the notch", isOn: $settings.data.tools.islandEnabled)
+                Toggle("Show on displays without a notch", isOn: $settings.data.tools.islandAllScreens)
+                Text("Point at the notch to open it. It shows what's playing (Music, Spotify), a timer, your next events, downloads, charging, the mic and a camera mirror.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Show") {
+                Toggle("Now playing", isOn: $settings.data.tools.islandMedia)
+                Toggle("Calendar events", isOn: $settings.data.tools.islandCalendar)
+                Toggle("Downloads", isOn: $settings.data.tools.islandDownloads)
+                Toggle("Console Mode messages (instead of popups)", isOn: $settings.data.tools.islandMessages)
+                Text("Now playing asks once to control Music or Spotify; calendar asks once for Calendar access. Play/pause and skip work for any app, including browsers.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Controller") {
+                Text("Put Dynamic Island on a button or the Quick Menu wheel. While it's open: ✕ play/pause · L1/R1 previous/next · □ start or stop a 5-minute timer · △ camera mirror · ○ close.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}

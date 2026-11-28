@@ -50,6 +50,14 @@ struct ToolSettings: Codable, Equatable {
     // Windows
     var windowSwitcher = true
 
+    // Dynamic Island
+    var islandEnabled = true
+    var islandAllScreens = false
+    var islandMedia = true
+    var islandCalendar = true
+    var islandDownloads = true
+    var islandMessages = true
+
     init() {}
 
     init(from decoder: Decoder) throws {
@@ -87,6 +95,12 @@ struct ToolSettings: Codable, Equatable {
         maxVideoHeight = v(.maxVideoHeight, d.maxVideoHeight)
         fitUnderMB = v(.fitUnderMB, d.fitUnderMB)
         windowSwitcher = v(.windowSwitcher, d.windowSwitcher)
+        islandEnabled = v(.islandEnabled, d.islandEnabled)
+        islandAllScreens = v(.islandAllScreens, d.islandAllScreens)
+        islandMedia = v(.islandMedia, d.islandMedia)
+        islandCalendar = v(.islandCalendar, d.islandCalendar)
+        islandDownloads = v(.islandDownloads, d.islandDownloads)
+        islandMessages = v(.islandMessages, d.islandMessages)
     }
 }
 

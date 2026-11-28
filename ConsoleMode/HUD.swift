@@ -108,6 +108,8 @@ final class Toast {
 
     func show(_ text: String, symbol: String, tint: NSColor = .white, duration: TimeInterval = 2.6,
               on target: NSScreen? = nil) {
+        // Shown in the Dynamic Island when it's on
+        if target == nil, DynamicIsland.shared.show(text, symbol: symbol, tint: tint, duration: duration) { return }
         guard let screen = target ?? NSScreen.withPointer else { return }
         let font = NSFont.systemFont(ofSize: 15, weight: .semibold)
         let label = NSTextField(labelWithString: text)

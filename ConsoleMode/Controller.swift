@@ -500,7 +500,7 @@ final class ControllerManager {
             if isStart, WindowSnapper.moveToNextDisplay() != nil { rumble(0.3) }
         case .controlCenter:
             if isStart { delegate?.openControlCenter(power: false) }
-        case .clipboardHistory, .pastePlainText, .windowSwitcher, .micMute, .teleprompter:
+        case .clipboardHistory, .pastePlainText, .windowSwitcher, .micMute, .teleprompter, .dynamicIsland:
             if isStart { delegate?.runTool(action.kind) }
         case .powerMenu:
             if isStart { delegate?.openControlCenter(power: true) }

@@ -10,9 +10,9 @@ struct SettingsActions {
 
 enum Pane: String, CaseIterable, Identifiable {
     case general, controller, test, profiles, buttons, pointer, displays, display, games
-    case sound, clipboard, monitor, prompter, optimizer, windows
+    case sound, clipboard, monitor, prompter, optimizer, windows, island
     static let controllerPanes: [Pane] = [.general, .controller, .test, .profiles, .buttons, .pointer, .displays, .display, .games]
-    static let toolPanes: [Pane] = [.sound, .clipboard, .monitor, .prompter, .optimizer, .windows]
+    static let toolPanes: [Pane] = [.island, .sound, .clipboard, .monitor, .prompter, .optimizer, .windows]
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -31,6 +31,7 @@ enum Pane: String, CaseIterable, Identifiable {
         case .prompter: return "Teleprompter"
         case .optimizer: return "Optimizer"
         case .windows: return "Windows & Capture"
+        case .island: return "Dynamic Island"
         }
     }
     var icon: String {
@@ -50,6 +51,7 @@ enum Pane: String, CaseIterable, Identifiable {
         case .prompter: return "text.viewfinder"
         case .optimizer: return "arrow.down.right.and.arrow.up.left"
         case .windows: return "rectangle.on.rectangle"
+        case .island: return "capsule.fill"
         }
     }
     var tint: Color {
@@ -69,6 +71,7 @@ enum Pane: String, CaseIterable, Identifiable {
         case .prompter: return .yellow
         case .optimizer: return .mint
         case .windows: return .blue
+        case .island: return .black
         }
     }
 }
@@ -123,6 +126,7 @@ struct SettingsView: View {
                 case .prompter: PrompterPane(settings: settings)
                 case .optimizer: OptimizerPane(settings: settings)
                 case .windows: WindowsToolPane(settings: settings)
+                case .island: IslandPane(settings: settings)
                 }
             }
             .navigationTitle((pane ?? .general).title)
