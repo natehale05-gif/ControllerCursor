@@ -92,7 +92,7 @@ final class DynamicIsland: ObservableObject {
     /// Expands when the pointer reaches the island; clicks elsewhere still reach the menu bar
     private func mouseMoved() {
         let inside = islandRect.insetBy(dx: -4, dy: -4).contains(NSEvent.mouseLocation)
-        panel?.ignoresMouseEvents = !inside
+        if let p = panel, p.ignoresMouseEvents == inside { p.ignoresMouseEvents = !inside }
         guard inside != wasInside else { return }
         wasInside = inside
         hover(inside)
@@ -122,7 +122,8 @@ final class DynamicIsland: ObservableObject {
     // MARK: Updates
 
     private func refresh() {
-        now = Date()
+        // Redraw the clock only when something shows it
+        if expanded || timerEnd != nil { now = Date() }
         tick += 1
         if let end = timerEnd, end <= now { timerEnd = nil; timerDone() }
         if tick % 2 == 0, tools.islandMedia { refreshNowPlaying() }
@@ -330,7 +331,13 @@ final class DynamicIsland: ObservableObject {
 
     private func refreshDownloads() {
         let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
+        scriptQueue.async { [weak self] in
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
+            DispatchQueue.main.async { self?.applyDownloads(names, folder: folder) }
+        }
+    }
+
+    private func applyDownloads(_ names: [String], folder: URL) {
         let partial = names.first { $0.hasSuffix(".crdownload") || $0.hasSuffix(".download") || $0.hasSuffix(".part") }
         downloading = partial.map { ($0 as NSString).deletingPathExtension }
         let finished = Set(names.filter { !$0.hasPrefix(".") && !$0.hasSuffix(".crdownload") && !$0.hasSuffix(".download") && !$0.hasSuffix(".part") })

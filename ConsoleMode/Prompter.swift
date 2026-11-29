@@ -322,7 +322,9 @@ struct PrompterView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(prompter.sentences) { s in
-                            sentenceText(s, size: t.prompterFontSize)
+                            SentenceLine(words: prompter.words, range: s.range, size: t.prompterFontSize,
+                                         progress: max(0, min(s.range.count, prompter.position - s.range.lowerBound)))
+                                .equatable()
                                 .id(s.id)
                         }
                         Spacer().frame(height: t.prompterHeight)
@@ -354,12 +356,25 @@ struct PrompterView: View {
         .background(UnevenCorners().fill(Color.black.opacity(0.92)))
     }
 
-    private func sentenceText(_ s: Teleprompter.Sentence, size: Double) -> Text {
+}
+
+/// One line of the script. Equatable, so only the line being read redraws as you go
+struct SentenceLine: View, Equatable {
+    let words: [String]
+    let range: Range<Int>
+    let size: Double
+    /// How many of its words have been said (0 = none yet, count = all)
+    let progress: Int
+
+    static func == (a: SentenceLine, b: SentenceLine) -> Bool {
+        a.range == b.range && a.progress == b.progress && a.size == b.size && a.words.count == b.words.count
+    }
+
+    var body: some View {
         var out = Text("")
-        for i in s.range {
-            let word = prompter.words[i] + " "
-            let color: Color = i < prompter.position ? .white.opacity(0.35) : (i == prompter.position ? .yellow : .white)
-            out = out + Text(word).foregroundColor(color)
+        for (n, i) in range.enumerated() {
+            let color: Color = n < progress ? .white.opacity(0.35) : (n == progress ? .yellow : .white)
+            out = out + Text(words[i] + " ").foregroundColor(color)
         }
         return out.font(.system(size: size, weight: .semibold, design: .rounded))
     }

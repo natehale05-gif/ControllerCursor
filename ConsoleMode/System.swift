@@ -1,5 +1,7 @@
 import AppKit
 import ApplicationServices
+import AudioToolbox
+import CoreAudio
 import CoreWLAN
 import IOKit.ps
 import IOKit.pwr_mgt
@@ -13,17 +15,50 @@ enum SystemControls {
         return NSAppleScript(source: source)?.executeAndReturnError(&error)
     }
 
+    private static var outputDevice: AudioDeviceID {
+        var dev = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                                              mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &dev)
+        return dev
+    }
+
+    private static func outputAddress(_ sel: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: sel, mScope: kAudioDevicePropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
+    }
+
+    /// Output volume 0…100, read straight from Core Audio (instant, unlike AppleScript)
     static var volume: Int {
-        Int(script("output volume of (get volume settings)")?.int32Value ?? 50)
+        var v: Float32 = 0.5
+        var size = UInt32(MemoryLayout<Float32>.size)
+        var addr = outputAddress(kAudioHardwareServiceDeviceProperty_VirtualMainVolume)
+        AudioObjectGetPropertyData(outputDevice, &addr, 0, nil, &size, &v)
+        return Int((v * 100).rounded())
     }
 
     static func setVolume(_ v: Int) {
-        _ = script("set volume output volume \(max(0, min(100, v)))")
-        if isMuted { _ = script("set volume output muted false") }
+        var value = Float32(max(0, min(100, v))) / 100
+        var addr = outputAddress(kAudioHardwareServiceDeviceProperty_VirtualMainVolume)
+        AudioObjectSetPropertyData(outputDevice, &addr, 0, nil, UInt32(MemoryLayout<Float32>.size), &value)
+        if isMuted { setMuted(false) }
     }
 
-    static var isMuted: Bool { script("output muted of (get volume settings)")?.booleanValue ?? false }
-    static func toggleMute() { _ = script("set volume output muted \(!isMuted)") }
+    static var isMuted: Bool {
+        var m: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        var addr = outputAddress(kAudioDevicePropertyMute)
+        AudioObjectGetPropertyData(outputDevice, &addr, 0, nil, &size, &m)
+        return m != 0
+    }
+
+    private static func setMuted(_ on: Bool) {
+        var m: UInt32 = on ? 1 : 0
+        var addr = outputAddress(kAudioDevicePropertyMute)
+        AudioObjectSetPropertyData(outputDevice, &addr, 0, nil, UInt32(MemoryLayout<UInt32>.size), &m)
+    }
+
+    static func toggleMute() { setMuted(!isMuted) }
 
     // MARK: Wi-Fi
 

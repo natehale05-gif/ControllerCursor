@@ -45,12 +45,34 @@ final class Optimizer: ObservableObject {
         return FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask)[0]
     }
 
+    private let scanQueue = DispatchQueue(label: "consolemode.optimize.scan", qos: .utility)
+    private var scanBusy = false
+
+    /// Folder listings happen in the background; only new files come back to the main thread
     private func scanFolders() {
+        guard !scanBusy else { return }
         var folders: [(URL, Bool)] = []   // (folder, screen captures only)
         if tools.optimizeScreenshots || tools.optimizeRecordings { folders.append((Self.screenshotFolder, true)) }
         for f in tools.watchedFolders { folders.append((URL(fileURLWithPath: f, isDirectory: true), false)) }
-        for (folder, capturesOnly) in folders {
-            guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { continue }
+        guard !folders.isEmpty || !pendingSizes.isEmpty else { return }
+        scanBusy = true
+        let pending = Array(pendingSizes.keys)
+        scanQueue.async { [weak self] in
+            var listings: [(URL, Bool, [String])] = []
+            for (folder, capturesOnly) in folders {
+                if let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) {
+                    listings.append((folder, capturesOnly, names))
+                }
+            }
+            var sizes: [String: Int64] = [:]
+            for path in pending { sizes[path] = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int64) ?? -1 }
+            DispatchQueue.main.async { self?.applyScan(listings, sizes: sizes) }
+        }
+    }
+
+    private func applyScan(_ listings: [(URL, Bool, [String])], sizes: [String: Int64]) {
+        scanBusy = false
+        for (folder, capturesOnly, names) in listings {
             let set = Set(names.filter { !$0.hasPrefix(".") })
             guard let seen = known[folder.path] else { known[folder.path] = set; continue }   // first look: existing files stay as they are
             for name in set.subtracting(seen) {
@@ -65,15 +87,15 @@ final class Optimizer: ObservableObject {
             }
             known[folder.path] = set
         }
-        checkPending()
+        checkPending(sizes)
     }
 
     /// Recordings keep growing until they stop; wait until the size holds still
     private func waitUntilStable(_ url: URL) { pendingSizes[url.path] = (-1, 0) }
 
-    private func checkPending() {
+    private func checkPending(_ sizes: [String: Int64]) {
         for (path, (lastSize, stable)) in pendingSizes {
-            let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int64) ?? -1
+            guard let size = sizes[path] else { continue }   // added since the scan started
             if size < 0 { pendingSizes[path] = nil; continue }
             if size == lastSize {
                 if stable >= 1 { pendingSizes[path] = nil; optimize([URL(fileURLWithPath: path)]) }

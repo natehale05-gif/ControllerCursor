@@ -206,11 +206,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
                                      "Twitch", "Vimeo", "Apple TV", "Peacock", "Paramount+", "Crunchyroll", "Plex"]
 
     /// Watching YouTube, Netflix and the like in a browser switches to the Media buttons
+    private let axQueue = DispatchQueue(label: "consolemode.ax", qos: .userInitiated)
+    private var mediaCheckBusy = false
+
     private func updateMediaSite() {
-        var watching = false
-        if settings.data.mediaMode, let app = NSWorkspace.shared.frontmostApplication,
-           let id = app.bundleIdentifier, Self.browsers.contains(id) {
-            let el = AXUIElementCreateApplication(app.processIdentifier)
+        guard settings.data.mediaMode, let app = NSWorkspace.shared.frontmostApplication,
+              let id = app.bundleIdentifier, Self.browsers.contains(id) else { applyMediaSite(false); return }
+        // Reading the window title can be slow in a busy browser; never on the main thread
+        guard !mediaCheckBusy else { return }
+        mediaCheckBusy = true
+        let pid = app.processIdentifier
+        axQueue.async { [weak self] in
+            var watching = false
+            let el = AXUIElementCreateApplication(pid)
             var win: CFTypeRef?
             if AXUIElementCopyAttributeValue(el, kAXFocusedWindowAttribute as CFString, &win) == .success, let win,
                CFGetTypeID(win) == AXUIElementGetTypeID() {
@@ -218,7 +226,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
                 AXUIElementCopyAttributeValue(win as! AXUIElement, kAXTitleAttribute as CFString, &title)
                 if let t = title as? String { watching = Self.videoSites.contains { t.contains($0) } }
             }
+            DispatchQueue.main.async { self?.mediaCheckBusy = false; self?.applyMediaSite(watching) }
         }
+    }
+
+    private func applyMediaSite(_ watching: Bool) {
         guard watching != settings.mediaSiteInFront else { return }
         settings.mediaSiteInFront = watching
         controllers.applyGestureStates()
@@ -695,7 +707,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
     private func tick() {
         let now = Date()
         let p = Output.pointerLocation()
-        defer { lastPointer = p; followPointer(p); keepArrowHidden() }
+        // Only move the circle when the pointer actually moved (no window-server traffic while still)
+        defer { if p != lastPointer { followPointer(p) }; lastPointer = p; keepArrowHidden() }
         // The pointer jumps when the screen size changes; don't mistake that for the mouse
         guard now.timeIntervalSince(lastDisplayChange) > 2 else { return }
         if p != lastPointer,

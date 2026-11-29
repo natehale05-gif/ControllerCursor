@@ -45,7 +45,8 @@ struct SoundPane: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear { sound.refresh(); sound.refreshApps() }
+        .onAppear { sound.refresh(); sound.paneOpen = true }
+        .onDisappear { sound.paneOpen = false }
     }
 }
 

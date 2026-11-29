@@ -77,11 +77,16 @@ final class ClipboardManager: ObservableObject {
             item = ClipItem(kind: .files, files: urls.map(\.path), app: app)
         } else if let s = pb.string(forType: .string), !s.isEmpty {
             item = ClipItem(kind: .text, text: String(s.prefix(100_000)), app: app)
-        } else if let img = NSImage(pasteboard: pb), let tiff = img.tiffRepresentation,
-                  let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) {
+        } else if let raw = pb.data(forType: .png) ?? pb.data(forType: .tiff) {
+            // Encoding a big image takes a moment; do it in the background, then add it
             let name = UUID().uuidString + ".png"
-            try? png.write(to: Self.folder.appendingPathComponent(name))
-            item = ClipItem(kind: .image, imageFile: name, app: app)
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                let png: Data?
+                if raw.starts(with: [0x89, 0x50, 0x4E, 0x47]) { png = raw }
+                else { png = NSBitmapImageRep(data: raw)?.representation(using: .png, properties: [:]) }
+                guard let png, (try? png.write(to: Self.folder.appendingPathComponent(name))) != nil else { return }
+                DispatchQueue.main.async { self?.add(ClipItem(kind: .image, imageFile: name, app: app)) }
+            }
         }
         guard let item else { return }
         add(item)

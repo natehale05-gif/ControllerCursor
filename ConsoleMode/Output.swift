@@ -23,7 +23,23 @@ final class Output {
     /// Cross to a neighbouring display anywhere along the shared side, even where the edges don't line up
     var crossAnyEdge = true
 
+    private static var cachedRects: [CGRect]?
+    private static var watchingDisplays = false
+
+    /// Display bounds, cached (asked on every pointer move) and refreshed when displays change
     private static func displayRects() -> [CGRect] {
+        if let r = cachedRects { return r }
+        if !watchingDisplays {
+            watchingDisplays = true
+            NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                                   object: nil, queue: .main) { _ in cachedRects = nil }
+        }
+        let r = readDisplayRects()
+        cachedRects = r
+        return r
+    }
+
+    private static func readDisplayRects() -> [CGRect] {
         var count: UInt32 = 0
         CGGetActiveDisplayList(0, nil, &count)
         var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))

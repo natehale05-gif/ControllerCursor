@@ -13,6 +13,9 @@ final class SoundManager: ObservableObject {
         let name: String
         let icon: NSImage?
         let playing: Bool
+        // Icons don't count, so the list only redraws when something real changes
+        static func == (a: AppAudio, b: AppAudio) -> Bool { a.bundleID == b.bundleID && a.name == b.name && a.playing == b.playing }
+        func hash(into h: inout Hasher) { h.combine(bundleID) }
     }
 
     @Published private(set) var outputs: [Device] = []
@@ -172,21 +175,36 @@ final class SoundManager: ObservableObject {
     private var failed: Set<String> = []
     private var playingStreak: [String: Int] = [:]
 
+    /// The Sound settings page is open (it lists apps playing sound)
+    var paneOpen = false { didSet { if paneOpen { refreshApps() } } }
+    private let scanQueue = DispatchQueue(label: "consolemode.sound", qos: .utility)
+    private var scanBusy = false
+
+    /// Looks at which apps are playing — only while the Sound page is open or an app's volume is changed,
+    /// and in the background
     func refreshApps() {
         guard #available(macOS 14.2, *) else { return }
-        let system = AudioObjectID(kAudioObjectSystemObject)
-        var found: [String: ([AudioObjectID], Bool)] = [:]
-        for obj in Self.array(system, kAudioHardwarePropertyProcessObjectList) {
-            guard let bundle = Self.string(obj, kAudioProcessPropertyBundleID), !bundle.isEmpty,
-                  bundle != Bundle.main.bundleIdentifier else { continue }
-            let playing = Self.get(obj, kAudioProcessPropertyIsRunningOutput, kAudioObjectPropertyScopeGlobal, UInt32(0)) != 0
-            // Helper processes (e.g. "com.google.Chrome.helper") count as their app
-            let appID = Self.appBundle(for: bundle)
-            var entry = found[appID] ?? ([], false)
-            entry.0.append(obj)
-            entry.1 = entry.1 || playing
-            found[appID] = entry
+        guard paneOpen || !AppSettings.shared.data.tools.appVolumes.isEmpty || !taps.isEmpty, !scanBusy else { return }
+        scanBusy = true
+        scanQueue.async { [weak self] in
+            let system = AudioObjectID(kAudioObjectSystemObject)
+            var found: [String: ([AudioObjectID], Bool)] = [:]
+            for obj in Self.array(system, kAudioHardwarePropertyProcessObjectList) {
+                guard let bundle = Self.string(obj, kAudioProcessPropertyBundleID), !bundle.isEmpty,
+                      bundle != Bundle.main.bundleIdentifier else { continue }
+                let playing = Self.get(obj, kAudioProcessPropertyIsRunningOutput, kAudioObjectPropertyScopeGlobal, UInt32(0)) != 0
+                // Helper processes (e.g. "com.google.Chrome.helper") count as their app
+                let appID = Self.appBundle(for: bundle)
+                var entry = found[appID] ?? ([], false)
+                entry.0.append(obj)
+                entry.1 = entry.1 || playing
+                found[appID] = entry
+            }
+            DispatchQueue.main.async { self?.scanBusy = false; self?.applyApps(found) }
         }
+    }
+
+    private func applyApps(_ found: [String: ([AudioObjectID], Bool)]) {
         processByBundle = found.mapValues { $0.0.sorted() }
         playingByBundle = Set(found.filter { $0.value.1 }.map(\.key))
         checkSilentTaps()

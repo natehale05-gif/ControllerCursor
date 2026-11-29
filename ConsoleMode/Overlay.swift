@@ -286,27 +286,43 @@ final class ControllerKeyboard {
 
     /// Shows the text in the box you're typing into. Reads it through Accessibility when the
     /// app allows it; otherwise shows what was typed on this keyboard. Passwords show as dots.
+    private let previewQueue = DispatchQueue(label: "consolemode.preview", qos: .userInitiated)
+    private var previewBusy = false
+
+    /// Reads the text box's contents off the main thread (a slow app can't make typing lag), then shows it
     private func updatePreview() {
-        guard let label = previewLabel else { return }
-        var text = typedBuffer
-        var secure = false
-        let system = AXUIElementCreateSystemWide()
-        var focused: CFTypeRef?
+        guard previewLabel != nil, !previewBusy else { return }
         let ownAppInFront = NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid()
-        if !ownAppInFront,
-           AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
-           let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() {
-            let el = focused as! AXUIElement
+        previewBusy = true
+        previewQueue.async { [weak self] in
+            var el: AXUIElement?
+            var secure = false
+            var str: String?
+            let system = AXUIElementCreateSystemWide()
+            var focused: CFTypeRef?
+            if !ownAppInFront,
+               AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
+               let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() {
+                let e = focused as! AXUIElement
+                el = e
+                var subrole: CFTypeRef?
+                AXUIElementCopyAttributeValue(e, kAXSubroleAttribute as CFString, &subrole)
+                secure = (subrole as? String) == (kAXSecureTextFieldSubrole as String)
+                if !secure { str = Self.tailText(e) }
+            }
+            DispatchQueue.main.async { self?.showPreview(element: el, secure: secure, text: str) }
+        }
+    }
+
+    private func showPreview(element: AXUIElement?, secure: Bool, text found: String?) {
+        previewBusy = false
+        guard let label = previewLabel else { return }
+        if let el = element {
             // Moved to a different text box: start the typed text over
             if let last = lastFocused, !CFEqual(last, el) { typedBuffer = "" }
             lastFocused = el
-            var role: CFTypeRef?
-            AXUIElementCopyAttributeValue(el, kAXRoleAttribute as CFString, &role)
-            var subrole: CFTypeRef?
-            AXUIElementCopyAttributeValue(el, kAXSubroleAttribute as CFString, &subrole)
-            secure = (subrole as? String) == (kAXSecureTextFieldSubrole as String)
-            if !secure, let str = Self.tailText(el) { text = str }
         }
+        var text = found ?? typedBuffer
         if secure { text = String(repeating: "•", count: typedBuffer.count) }
         // Show the end of long text, on one line
         let oneLine = text.replacingOccurrences(of: "\n", with: " ⏎ ")
