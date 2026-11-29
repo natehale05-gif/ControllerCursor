@@ -285,27 +285,39 @@ final class ControllerManager {
     private var gyroRemainder = CGPoint.zero
 
     /// Tilt the controller for fine aiming, like gyro aiming on a PS5
+    private var gyroBias = (x: 0.0, y: 0.0)
+    private var gyroSmooth = (x: 0.0, y: 0.0)
+    private var gyroAiming = false
+
     private func readGyro(dt: TimeInterval, now: Date) {
         let d = settings.data
-        guard d.gyroMode != .off, delegate?.overlayBlocksSticks != true,
-              let motion = controller?.motion, motion.hasRotationRate else { return }
-        // The stick and the gyro take turns: no gyro while the stick is pushed, or for a moment after
-        // it's let go (the controller jolts as your thumb comes off)
-        if stickHeld || now.timeIntervalSince(lastStickHeld) < 0.18 { return }
-        if d.gyroMode == .afterStick, now.timeIntervalSince(lastStickUse) > 1.2 { return }
+        guard d.gyroMode != .off, let motion = controller?.motion, motion.hasRotationRate else { return }
         let r = motion.rotationRate
-        // Ignore the slight shake of a hand holding still
-        func dz(_ v: Double) -> Double { abs(v) < 0.035 ? 0 : v }
-        let yaw = dz(r.y), pitch = dz(r.x)
-        guard yaw != 0 || pitch != 0 else { return }
-        let k = 500 + d.gyroSpeed * 2500
-        let dx = CGFloat(-yaw * k * dt) * (d.gyroInvertX ? -1 : 1)
-        let dy = CGFloat(-pitch * k * dt) * (d.gyroInvertY ? -1 : 1)
-        out.movePointer(dx: dx, dy: dy)
-        if abs(dx) + abs(dy) > 0.5 {
-            delegate?.pointerMovedByController()
-            if d.gyroMode == .afterStick { lastStickUse = now }   // keep fine-tuning while you're aiming
+        // The sensor reports a little rotation even when the controller is perfectly still, and it
+        // wanders. Learn that offset whenever the controller is roughly still and take it away.
+        let rawX = r.x - gyroBias.x, rawY = r.y - gyroBias.y
+        if abs(rawX) < 0.08, abs(rawY) < 0.08 {
+            gyroBias.x += rawX * 0.02
+            gyroBias.y += rawY * 0.02
         }
+        // Smooth out sensor noise
+        gyroSmooth.x = gyroSmooth.x * 0.5 + rawX * 0.5
+        gyroSmooth.y = gyroSmooth.y * 0.5 + rawY * 0.5
+        guard delegate?.overlayBlocksSticks != true else { return }
+        // The stick and the gyro take turns: no gyro while the stick is pushed, or just after it's let go
+        // (the controller jolts as your thumb comes off)
+        if stickHeld || now.timeIntervalSince(lastStickHeld) < 0.2 { gyroAiming = false; return }
+        if d.gyroMode == .afterStick, now.timeIntervalSince(lastStickUse) > 1.2 { gyroAiming = false; return }
+        // A real, deliberate tilt starts aiming; small hand movement doesn't
+        let mag = hypot(gyroSmooth.x, gyroSmooth.y)
+        if !gyroAiming, mag < 0.12 { return }
+        if gyroAiming, mag < 0.05 { gyroAiming = false; return }
+        gyroAiming = true
+        let k = 450 + d.gyroSpeed * 2200
+        let dx = CGFloat(-gyroSmooth.y * k * dt) * (d.gyroInvertX ? -1 : 1)
+        let dy = CGFloat(-gyroSmooth.x * k * dt) * (d.gyroInvertY ? -1 : 1)
+        out.movePointer(dx: dx, dy: dy)
+        if abs(dx) + abs(dy) > 0.5 { delegate?.pointerMovedByController() }
     }
 
     private func publishLive(_ pad: GCExtendedGamepad) {

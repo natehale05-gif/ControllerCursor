@@ -13,6 +13,8 @@ final class DynamicIsland: ObservableObject {
     struct Event: Identifiable, Equatable { let id: String; let title: String; let start: Date; let color: NSColor }
 
     @Published var expanded = false
+    /// The pointer is on the notch: it grows a little to show it can be clicked
+    @Published var hovering = false
     @Published private(set) var nowPlaying: NowPlaying?
     @Published private(set) var flash: Flash?
     @Published private(set) var timerEnd: Date?
@@ -62,7 +64,7 @@ final class DynamicIsland: ObservableObject {
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             p.hidesOnDeactivate = false
             p.acceptsMouseMovedEvents = true
-            p.contentView = NSHostingView(rootView: IslandView(island: self))
+            p.contentView = FirstClickHostingView(rootView: IslandView(island: self))
             panel = p
         }
         layout()
@@ -121,7 +123,8 @@ final class DynamicIsland: ObservableObject {
     /// Where the island is on screen right now
     var islandRect: NSRect {
         guard let s = screen else { return .zero }
-        let size = expanded ? CGSize(width: 600, height: 230) : CGSize(width: collapsedWidth, height: collapsedHeight)
+        let size = expanded ? CGSize(width: 600, height: 230)
+            : CGSize(width: collapsedWidth + (hovering ? 24 : 0), height: collapsedHeight + (hovering ? 6 : 0))
         return NSRect(x: s.frame.midX - size.width / 2, y: s.frame.maxY - size.height, width: size.width, height: size.height)
     }
 
@@ -146,9 +149,11 @@ final class DynamicIsland: ObservableObject {
 
     func hover(_ inside: Bool) {
         collapseWork?.cancel()
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { hovering = inside }
         if inside {
-            if !expanded { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { expanded = true } }
+            return
         } else {
+            guard expanded else { return }
             let w = DispatchWorkItem { [weak self] in
                 guard let self, !self.cameraOn else { return }
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { self.expanded = false }
@@ -321,8 +326,10 @@ struct IslandView: View {
                     }
                 }
             }
-            .frame(width: island.expanded ? 600 : island.collapsedWidth, height: island.expanded ? 230 : island.collapsedHeight)
+            .frame(width: island.expanded ? 600 : island.collapsedWidth + (island.hovering ? 24 : 0),
+                   height: island.expanded ? 230 : island.collapsedHeight + (island.hovering ? 6 : 0))
             .contentShape(Rectangle())
+            .onTapGesture { if !island.expanded { island.toggleExpanded() } }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -520,4 +527,9 @@ struct CameraPreview: NSViewRepresentable {
     func makeNSView(context: Context) -> PreviewView { PreviewView(frame: .zero) }
     func updateNSView(_ nsView: PreviewView, context: Context) {}
     static func dismantleNSView(_ nsView: PreviewView, coordinator: ()) { nsView.session.stopRunning() }
+}
+
+/// Takes the first click even though Console Mode isn't the active app
+final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
