@@ -146,14 +146,16 @@ extension NSImage {
 /// PS5-style panel: volume, brightness, Wi-Fi, media, power — driven by the controller
 final class ControlCenter: ObservableObject {
     enum Tile: Hashable {
-        case volume, brightness, wifi, darkMode, screenshot, keyboard
+        case volume, brightness, wifi, darkMode, mic, keepAwake
+        case clipboard, screenshot, keyboard, teleprompter
         case previous, playPause, next
         case lock, sleep, displayOff, settings
     }
 
-    let rows: [[Tile]] = [[.volume], [.brightness], [.wifi, .darkMode, .screenshot, .keyboard],
+    let rows: [[Tile]] = [[.volume], [.brightness], [.wifi, .darkMode, .mic, .keepAwake],
+                          [.clipboard, .screenshot, .keyboard, .teleprompter],
                           [.previous, .playPause, .next], [.lock, .sleep, .displayOff, .settings]]
-    static let powerRow = 4
+    static let powerRow = 5
 
     @Published var row = 0
     @Published var col = 0
@@ -161,6 +163,8 @@ final class ControlCenter: ObservableObject {
     @Published var muted = false
     @Published var wifi: Bool?
     @Published var dark = false
+    @Published var micMuted = false
+    @Published var awake = false
     @Published var time = ""
     @Published var macBattery: String?
     @Published var controllerBattery: String?
@@ -183,7 +187,7 @@ final class ControlCenter: ObservableObject {
         let p = panel ?? makeOverlayPanel()
         panel = p
         let host = NSHostingView(rootView: ControlCenterView(cc: self))
-        let size = NSSize(width: 520, height: 470)
+        let size = NSSize(width: 520, height: 560)
         host.frame = NSRect(origin: .zero, size: size)
         p.contentView = host
         guard let screen = NSScreen.withPointer else { return }
@@ -209,6 +213,8 @@ final class ControlCenter: ObservableObject {
         muted = SystemControls.isMuted
         wifi = SystemControls.wifiOn
         dark = SystemControls.darkMode
+        micMuted = SoundManager.shared.micMuted
+        awake = KeepAwake.shared.isOn
         let f = DateFormatter()
         f.timeStyle = .short
         f.dateStyle = .none
@@ -257,6 +263,12 @@ final class ControlCenter: ObservableObject {
         case .brightness: perform(.brightnessUp)
         case .wifi: SystemControls.toggleWiFi(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.wifi = SystemControls.wifiOn }
         case .darkMode: SystemControls.toggleDarkMode(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.dark = SystemControls.darkMode }
+        case .mic: SoundManager.shared.toggleMic(); micMuted = SoundManager.shared.micMuted
+        case .keepAwake:
+            if KeepAwake.shared.isOn { KeepAwake.shared.turnOff() } else { KeepAwake.shared.turnOn(minutes: nil) }
+            awake = KeepAwake.shared.isOn
+        case .clipboard: hide(); perform(.clipboardHistory)
+        case .teleprompter: hide(); perform(.teleprompter)
         case .screenshot: hide(); perform(.captureMenu)
         case .keyboard: hide(); perform(.keyboard)
         case .previous: perform(.previousTrack)
@@ -289,8 +301,14 @@ struct ControlCenterView: View {
             HStack(spacing: 10) {
                 tile(.wifi, icon: "wifi", title: cc.wifi == false ? "Wi-Fi Off" : "Wi-Fi", on: cc.wifi == true)
                 tile(.darkMode, icon: "circle.lefthalf.filled", title: "Dark Mode", on: cc.dark)
+                tile(.mic, icon: cc.micMuted ? "mic.slash.fill" : "mic.fill", title: cc.micMuted ? "Mic Off" : "Mic", on: !cc.micMuted)
+                tile(.keepAwake, icon: "cup.and.saucer.fill", title: "Keep Awake", on: cc.awake)
+            }
+            HStack(spacing: 10) {
+                tile(.clipboard, icon: "doc.on.clipboard", title: "Clipboard")
                 tile(.screenshot, icon: "camera.viewfinder", title: "Screenshot")
                 tile(.keyboard, icon: "keyboard", title: "Keyboard")
+                tile(.teleprompter, icon: "text.viewfinder", title: "Prompter")
             }
             HStack(spacing: 10) {
                 tile(.previous, icon: "backward.fill", title: "Previous")

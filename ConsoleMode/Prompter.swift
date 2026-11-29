@@ -77,6 +77,7 @@ final class Teleprompter: ObservableObject {
         p.contentView = NSHostingView(rootView: PrompterView(prompter: self))
         place()
         p.orderFrontRegardless()
+        DynamicIsland.shared.suspend(true)   // they share the notch
     }
 
     /// Centered under the menu bar (and the notch) of the display you're on
@@ -90,6 +91,7 @@ final class Teleprompter: ObservableObject {
     func close() {
         pause()
         panel?.orderOut(nil)
+        DynamicIsland.shared.suspend(false)
     }
 
     // MARK: Running

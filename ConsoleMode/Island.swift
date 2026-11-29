@@ -54,7 +54,7 @@ final class DynamicIsland: ObservableObject {
     // MARK: Lifecycle
 
     func start() {
-        guard tools.islandEnabled else { stop(); return }
+        guard tools.islandEnabled, !suspended else { stop(); return }
         if panel == nil {
             let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             p.isOpaque = false
@@ -93,6 +93,13 @@ final class DynamicIsland: ObservableObject {
         wasInside = inside
         hover(inside)
     }
+
+    /// Steps aside while something else (the teleprompter) uses the notch
+    func suspend(_ on: Bool) {
+        suspended = on
+        if on { expanded = false; panel?.orderOut(nil) } else if tools.islandEnabled { start() }
+    }
+    private var suspended = false
 
     func stop() {
         timer?.invalidate()

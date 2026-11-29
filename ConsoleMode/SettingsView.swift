@@ -23,7 +23,7 @@ enum Pane: String, CaseIterable, Identifiable {
         case .buttons: return "Buttons"
         case .pointer: return "Pointer & Scrolling"
         case .displays: return "Displays"
-        case .display: return "Display & Keyboard"
+        case .display: return "Screen Size & Keyboard"
         case .games: return "Games"
         case .sound: return "Sound"
         case .clipboard: return "Clipboard & Snippets"

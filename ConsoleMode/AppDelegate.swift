@@ -402,6 +402,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
     @objc private func menuClipboard() { runTool(.clipboardHistory) }
     @objc private func menuSwitcher() { runTool(.windowSwitcher) }
     @objc private func menuPrompter() { runTool(.teleprompter) }
+    @objc private func menuIsland() { runTool(.dynamicIsland) }
     @objc private func menuKeepAwake(_ sender: NSMenuItem) {
         if sender.tag == 0 { KeepAwake.shared.turnOff() }
         else { KeepAwake.shared.turnOn(minutes: sender.tag < 0 ? nil : sender.tag) }
@@ -851,32 +852,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         menu.addItem(profItem)
         menu.addItem(item("Show Keyboard", #selector(menuKeyboard)))
         menu.addItem(.separator())
-        menu.addItem(item("Clipboard History   ⌃⌘V", #selector(menuClipboard)))
-        menu.addItem(item("Window Switcher   ⌥⇥", #selector(menuSwitcher)))
-        menu.addItem(item(Teleprompter.shared.isVisible ? "Close Teleprompter" : "Teleprompter   ⌃⌥⌘P", #selector(menuPrompter)))
+        // Tools, grouped so the menu stays short
+        let toolsItem = NSMenuItem(title: "Tools", action: nil, keyEquivalent: "")
+        let tools = NSMenu()
+        tools.addItem(item("Clipboard History        ⌃⌘V", #selector(menuClipboard)))
+        tools.addItem(item("Window Switcher          ⌥⇥", #selector(menuSwitcher)))
+        tools.addItem(item(Teleprompter.shared.isVisible ? "Close Teleprompter" : "Teleprompter            ⌃⌥⌘P", #selector(menuPrompter)))
+        tools.addItem(item("Dynamic Island", #selector(menuIsland)))
+        toolsItem.submenu = tools
+        menu.addItem(toolsItem)
+
         let sound = SoundManager.shared
-        let mic = item(sound.micMuted ? "Unmute Microphone   ⌃⌥⌘M" : "Mute Microphone   ⌃⌥⌘M", #selector(toggleMicFromMenu))
-        menu.addItem(mic)
-        let outItem = NSMenuItem(title: "Sound Output", action: nil, keyEquivalent: "")
-        let outMenu = NSMenu()
+        let soundItem = NSMenuItem(title: sound.micMuted ? "Sound (mic off)" : "Sound", action: nil, keyEquivalent: "")
+        let soundMenu = NSMenu()
+        soundMenu.addItem(item(sound.micMuted ? "Unmute Microphone    ⌃⌥⌘M" : "Mute Microphone    ⌃⌥⌘M", #selector(toggleMicFromMenu)))
+        soundMenu.addItem(.separator())
+        soundMenu.addItem(menuHeader("Output"))
         for d in sound.outputs {
             let i = item(d.name, #selector(menuOutput(_:)))
             i.tag = Int(d.id)
             i.state = d.id == sound.defaultOutput ? .on : .off
-            outMenu.addItem(i)
+            soundMenu.addItem(i)
         }
-        outItem.submenu = outMenu
-        menu.addItem(outItem)
-        let inItem = NSMenuItem(title: "Microphone", action: nil, keyEquivalent: "")
-        let inMenu = NSMenu()
+        soundMenu.addItem(menuHeader("Microphone"))
         for d in sound.inputs {
             let i = item(d.name, #selector(menuInput(_:)))
             i.tag = Int(d.id)
             i.state = d.id == sound.defaultInput ? .on : .off
-            inMenu.addItem(i)
+            soundMenu.addItem(i)
         }
-        inItem.submenu = inMenu
-        menu.addItem(inItem)
+        soundItem.submenu = soundMenu
+        menu.addItem(soundItem)
+
         let awake = KeepAwake.shared
         let awakeItem = NSMenuItem(title: awake.isOn ? "Keep Awake (on)" : "Keep Awake", action: nil, keyEquivalent: "")
         let awakeMenu = NSMenu()
@@ -894,6 +901,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         menu.addItem(item("Quit Console Mode", #selector(quit), key: "q"))
         statusItem.menu = menu
         statusItem.button?.appearsDisabled = !settings.data.enabled
+    }
+
+    private func menuHeader(_ title: String) -> NSMenuItem {
+        if #available(macOS 14.0, *) { return .sectionHeader(title) }
+        let i = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        i.isEnabled = false
+        return i
     }
 
     private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
