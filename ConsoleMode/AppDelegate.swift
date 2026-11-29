@@ -904,7 +904,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
     }
 
     private func menuHeader(_ title: String) -> NSMenuItem {
-        if #available(macOS 14.0, *) { return .sectionHeader(title) }
+        if #available(macOS 14.0, *) { return NSMenuItem.sectionHeader(title: title) }
         let i = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         i.isEnabled = false
         return i
