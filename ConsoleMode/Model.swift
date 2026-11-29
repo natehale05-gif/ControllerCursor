@@ -553,7 +553,7 @@ struct SettingsData: Codable, Equatable {
     var autoUpdate = true
     /// Let the pointer cross to a neighbouring display anywhere along the shared side
     var crossAnyEdge = true
-    var gyroMode: GyroMode = .afterStick
+    var gyroMode: GyroMode = .off
     var gyroSpeed = 0.5
     var gyroInvertX = false
     var gyroInvertY = false
@@ -565,7 +565,7 @@ struct SettingsData: Codable, Equatable {
     /// Quick Menu wheel, clockwise from the top
     var wheel: [ActionKind] = Defaults.wheel
     var tools = ToolSettings()
-    var layoutVersion = 5
+    var layoutVersion = 6
     var lightRed = 0.0, lightGreen = 0.35, lightBlue = 1.0
 
     init() {}
@@ -628,6 +628,8 @@ struct SettingsData: Codable, Equatable {
         if layoutVersion < 3 { Defaults.upgradeToV3(&profiles); layoutVersion = 3 }
         if layoutVersion < 4 { Defaults.upgradeToV4(&profiles); layoutVersion = 4 }
         if layoutVersion < 5 { Defaults.upgradeToV5(&profiles); layoutVersion = 5 }
+        // 3.7.3: gyro aiming is opt-in (it fought the stick for some people)
+        if layoutVersion < 6 { gyroMode = .off; layoutVersion = 6 }
     }
 }
 
