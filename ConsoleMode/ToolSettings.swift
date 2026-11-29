@@ -57,6 +57,9 @@ struct ToolSettings: Codable, Equatable {
     var islandCalendar = true
     var islandDownloads = true
     var islandMessages = true
+    var islandWeather = true
+    var islandShelf = true
+    var islandGestures = true
 
     init() {}
 
@@ -101,6 +104,9 @@ struct ToolSettings: Codable, Equatable {
         islandCalendar = v(.islandCalendar, d.islandCalendar)
         islandDownloads = v(.islandDownloads, d.islandDownloads)
         islandMessages = v(.islandMessages, d.islandMessages)
+        islandWeather = v(.islandWeather, d.islandWeather)
+        islandShelf = v(.islandShelf, d.islandShelf)
+        islandGestures = v(.islandGestures, d.islandGestures)
     }
 }
 

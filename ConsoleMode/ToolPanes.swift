@@ -338,6 +338,9 @@ struct IslandPane: View {
                 Toggle("Calendar events", isOn: $settings.data.tools.islandCalendar)
                 Toggle("Downloads", isOn: $settings.data.tools.islandDownloads)
                 Toggle("Console Mode messages (instead of popups)", isOn: $settings.data.tools.islandMessages)
+                Toggle("Weather", isOn: $settings.data.tools.islandWeather)
+                Toggle("File shelf and AirDrop (drag files to the notch)", isOn: $settings.data.tools.islandShelf)
+                Toggle("Scroll on the notch for volume, swipe to skip songs", isOn: $settings.data.tools.islandGestures)
                 Text("Now playing asks once to control Music or Spotify; calendar asks once for Calendar access. Play/pause and skip work for any app, including browsers.")
                     .font(.caption).foregroundStyle(.secondary)
             }

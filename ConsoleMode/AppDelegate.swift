@@ -224,8 +224,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
                CFGetTypeID(win) == AXUIElementGetTypeID() {
                 var title: CFTypeRef?
                 AXUIElementCopyAttributeValue(win as! AXUIElement, kAXTitleAttribute as CFString, &title)
-                if let t = title as? String { watching = Self.videoSites.contains { t.contains($0) } }
+                if let t = title as? String, let site = Self.videoSites.first(where: { t.contains($0) }) {
+                    watching = true
+                    // "Video title - YouTube" → "Video title"
+                    var name = t
+                    for sep in [" - ", " – ", " | "] {
+                        if let r = name.range(of: sep + site.trimmingCharacters(in: .whitespaces), options: .backwards) { name = String(name[..<r.lowerBound]) }
+                    }
+                    let browser = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "Browser"
+                    let shown = (name.isEmpty ? t : name, site.trimmingCharacters(in: .whitespaces) + " · " + browser)
+                    DispatchQueue.main.async { DynamicIsland.shared.browserMedia = shown }
+                }
             }
+            if !watching { DispatchQueue.main.async { if DynamicIsland.shared.browserMedia != nil { DynamicIsland.shared.browserMedia = nil } } }
             DispatchQueue.main.async { self?.mediaCheckBusy = false; self?.applyMediaSite(watching) }
         }
     }
@@ -354,6 +365,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         }
         SystemMonitor.shared.start()
         DynamicIsland.shared.onPointerChange = { [weak self] in self?.updateCursorVisibility() }
+        DynamicIsland.shared.openClipboard = { [weak self] in self?.runTool(.clipboardHistory) }
+        DynamicIsland.shared.controllerBattery = { [weak self] in
+            guard let self, let b = self.controllers.batteryLevel else { return nil }
+            return (b, self.controllers.charging)
+        }
+        DynamicIsland.shared.progress = {
+            let tp = Teleprompter.shared
+            if tp.running, !tp.words.isEmpty { return ("Prompter", Double(tp.position) / Double(tp.words.count)) }
+            let jobs = Optimizer.shared.working.count
+            if jobs > 0 { return (jobs == 1 ? "Shrinking" : "Shrinking \(jobs)", nil) }
+            return nil
+        }
         DynamicIsland.shared.start()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
             DynamicIsland.shared.layout()

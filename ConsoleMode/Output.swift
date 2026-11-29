@@ -270,6 +270,12 @@ final class Output {
     }
 
     func media(_ key: MediaKey) {
+        // Brightness has no public level to read; the island still shows that it changed
+        if key == .brightnessUp || key == .brightnessDown {
+            DispatchQueue.main.async {
+                DynamicIsland.shared.showLevel(symbol: key == .brightnessUp ? "sun.max.fill" : "sun.min.fill", value: nil)
+            }
+        }
         for down in [true, false] {
             let flags: Int = down ? 0xA00 : 0xB00
             let data1 = (Int(key.rawValue) << 16) | flags
