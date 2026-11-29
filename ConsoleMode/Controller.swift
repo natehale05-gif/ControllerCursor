@@ -9,6 +9,8 @@ protocol ControllerDelegate: AnyObject {
     var keyboardVisible: Bool { get }
     /// Something open wants the buttons (keyboard, panels, teleprompter, Dynamic Island); the sticks keep working unless keyboardVisible
     var buttonsCaptured: Bool { get }
+    /// A list-style panel is open (Control Center, clipboard, window switcher): the left stick moves its highlight
+    var stickNavigates: Bool { get }
     /// While the keyboard is open, buttons act like a PS5 keyboard. Return true if handled.
     func keyboardButton(_ button: PadButton, down: Bool) -> Bool
     func controllerChanged()
@@ -579,11 +581,12 @@ final class ControllerManager {
 
     private func moveWithSticks(_ pad: GCExtendedGamepad, dt: TimeInterval) {
         let d = settings.data
-        // Keyboard open: like a PS5, the left stick moves the highlighted key instead of a pointer
+        // Control Center, clipboard and window switcher: the left stick moves the highlight.
+        // (With the keyboard open the stick moves the pointer, and the D-pad moves between keys.)
         let stickMag = hypot(pad.leftThumbstick.xAxis.value, pad.leftThumbstick.yAxis.value)
         stickHeld = stickMag > 0.12
         if stickHeld { lastStickUse = Date(); lastStickHeld = Date() }
-        if delegate?.keyboardVisible == true {
+        if delegate?.stickNavigates == true {
             let x = pad.leftThumbstick.xAxis.value, y = pad.leftThumbstick.yAxis.value
             var dir: PadButton?
             if hypot(x, y) > 0.55 {
@@ -609,7 +612,7 @@ final class ControllerManager {
             stickKeyDir = nil
         }
         // Left stick: pointer
-        if delegate?.keyboardVisible != true, let (vx, vy) = shaped(pad.leftThumbstick.xAxis.value, pad.leftThumbstick.yAxis.value,
+        if delegate?.stickNavigates != true, let (vx, vy) = shaped(pad.leftThumbstick.xAxis.value, pad.leftThumbstick.yAxis.value,
                                  deadzone: 0.12, exponent: 1 + d.stickAcceleration * 2) {
             delegate?.controllerActivity()
             let speed = CGFloat(250 + d.stickSpeed * 2250) * CGFloat(dt)
@@ -727,7 +730,7 @@ final class ControllerManager {
             }
         }
         // Keyboard open without swipe typing: the touchpad must not bring the pointer back
-        if touching, delegate?.keyboardVisible == true { return }
+        if touching, delegate?.stickNavigates == true { return }
         if touching {
             if let last = touchLast {
                 let scale = CGFloat(500 + settings.data.touchpadSpeed * 1500)

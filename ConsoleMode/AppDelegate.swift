@@ -341,6 +341,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
             self?.toast.show("\(title). \(detail)", symbol: "exclamationmark.triangle.fill", tint: .systemOrange, duration: 6)
         }
         SystemMonitor.shared.start()
+        DynamicIsland.shared.onPointerChange = { [weak self] in self?.updateCursorVisibility() }
         DynamicIsland.shared.start()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
             DynamicIsland.shared.layout()
@@ -583,6 +584,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
 
     var buttonsCaptured: Bool { keyboardVisible || Teleprompter.shared.isVisible || DynamicIsland.shared.expanded }
 
+    var stickNavigates: Bool { controlCenter.isVisible || clipboardPanel.isVisible || switcher.isVisible }
+
     func toggleKeyboard() {
         keyboard.keySize = CGFloat(settings.data.keyboardKeySize)
         keyboard.pointRatio = displayScaler.pointRatio
@@ -603,7 +606,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
             if down, switcher.handle(button) { controllers.rumble(0.2) }
             return true
         }
-        if DynamicIsland.shared.expanded, !keyboard.isVisible {
+        // Island open: buttons are shortcuts, except when the pointer is on it, where ✕ just clicks
+        if DynamicIsland.shared.expanded, !keyboard.isVisible, !DynamicIsland.shared.pointerInside {
             guard down else { return true }
             if DynamicIsland.shared.handle(button) { controllers.rumble(0.2); return true }
             return false
@@ -710,6 +714,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
     private func updateCursorVisibility() {
         // Only with the controller: opened from the menu with a mouse, keep the arrow
         let typing = (keyboard.isVisible && keyboard.focusActive || controlCenter.isVisible) && controllerMode
+            || DynamicIsland.shared.hidesPointer
         if typing {
             ringPanel.orderOut(nil)
             if !arrowHidden {

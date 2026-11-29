@@ -11,8 +11,8 @@ struct SettingsActions {
 enum Pane: String, CaseIterable, Identifiable {
     case general, controller, test, profiles, buttons, pointer, displays, display, games
     case sound, clipboard, monitor, prompter, optimizer, windows, island
-    static let controllerPanes: [Pane] = [.general, .controller, .test, .profiles, .buttons, .pointer, .displays, .display, .games]
-    static let toolPanes: [Pane] = [.island, .sound, .clipboard, .monitor, .prompter, .optimizer, .windows]
+    static let controllerPanes: [Pane] = [.general, .controller, .test, .profiles, .buttons, .pointer, .displays, .games]
+    static let toolPanes: [Pane] = [.island, .sound, .clipboard, .prompter, .optimizer, .monitor]
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -27,7 +27,7 @@ enum Pane: String, CaseIterable, Identifiable {
         case .games: return "Games"
         case .sound: return "Sound"
         case .clipboard: return "Clipboard & Snippets"
-        case .monitor: return "System Monitor"
+        case .monitor: return "System"
         case .prompter: return "Teleprompter"
         case .optimizer: return "Optimizer"
         case .windows: return "Windows & Capture"
@@ -589,7 +589,11 @@ struct DisplayPane: View {
     @ObservedObject var settings: AppSettings
 
     var body: some View {
-        Form {
+        Form { sections }
+        .formStyle(.grouped)
+    }
+
+    @ViewBuilder var sections: some View {
             Section("Bigger Screen With Controller") {
                 Picker("Size", selection: $settings.data.screenScale) {
                     Text("Off").tag(1.0)
@@ -623,8 +627,6 @@ struct DisplayPane: View {
                 Text("The keyboard stays this size whatever the screen size is. Move between keys with the D-pad and press ✕, or aim with the circle. Swipe a finger across the touchpad to type whole words (R1 picks the next guess). □ delete, R3 space, L1/R1 move, L2 shift, R2 return, L3 voice, △ or ○ close. Hold △ anywhere to talk instead of typing, and hold Options for Siri.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-        }
-        .formStyle(.grouped)
     }
 }
 

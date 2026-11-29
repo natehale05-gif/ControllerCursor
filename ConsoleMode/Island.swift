@@ -12,9 +12,13 @@ final class DynamicIsland: ObservableObject {
     struct Flash: Equatable { var text: String; var symbol: String; var tint: NSColor; let id = UUID() }
     struct Event: Identifiable, Equatable { let id: String; let title: String; let start: Date; let color: NSColor }
 
-    @Published var expanded = false
+    @Published var expanded = false { didSet { if expanded != oldValue { onPointerChange() } } }
     /// The pointer is on the notch: it grows a little to show it can be clicked
-    @Published var hovering = false
+    @Published var hovering = false { didSet { if hovering != oldValue { onPointerChange() } } }
+    /// Called when the pointer should hide behind the closed notch (or come back)
+    var onPointerChange: () -> Void = {}
+    /// Like the real notch, the closed island hides the pointer; once it's open the pointer is on top
+    var hidesPointer: Bool { hovering && !expanded }
     @Published private(set) var nowPlaying: NowPlaying?
     @Published private(set) var flash: Flash?
     @Published private(set) var timerEnd: Date?
@@ -134,6 +138,8 @@ final class DynamicIsland: ObservableObject {
             : CGSize(width: collapsedWidth + (hovering ? 24 : 0), height: collapsedHeight + (hovering ? 6 : 0))
         return NSRect(x: s.frame.midX - size.width / 2, y: s.frame.maxY - size.height, width: size.width, height: size.height)
     }
+
+    var pointerInside: Bool { islandRect.contains(NSEvent.mouseLocation) }
 
     /// Wider than the notch when there's something to show on either side
     var collapsedWidth: CGFloat {

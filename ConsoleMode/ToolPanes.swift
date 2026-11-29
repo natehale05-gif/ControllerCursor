@@ -97,9 +97,18 @@ struct ClipboardPane: View {
 struct MonitorPane: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var monitor = SystemMonitor.shared
+    @ObservedObject var awake = KeepAwake.shared
 
+    /// The System page: monitor, then window switcher, keep awake and capture
     var body: some View {
         Form {
+            sections
+            WindowsToolPane(settings: settings).sections
+        }
+        .formStyle(.grouped)
+    }
+
+    @ViewBuilder var sections: some View {
             Section("Right Now") {
                 LabeledContent("CPU", value: "\(Int(monitor.cpu * 100))%")
                 LabeledContent("Memory", value: "\(SystemMonitor.bytes(monitor.memoryUsed)) of \(SystemMonitor.bytes(monitor.memoryTotal))")
@@ -118,8 +127,6 @@ struct MonitorPane: View {
                 Text("CPU above 90% for a minute, memory almost full, the Mac running hot, under 10 GB of disk left, or the Mac's battery under 10%. At most once every half hour each.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-        }
-        .formStyle(.grouped)
     }
 }
 
@@ -279,7 +286,11 @@ struct WindowsToolPane: View {
     @ObservedObject var awake = KeepAwake.shared
 
     var body: some View {
-        Form {
+        Form { sections }
+        .formStyle(.grouped)
+    }
+
+    @ViewBuilder var sections: some View {
             Section("Window Switcher") {
                 Toggle("⌥Tab shows every window with a preview", isOn: $settings.data.tools.windowSwitcher)
                 Text("Hold ⌥ and tap Tab to move, let go to switch; or type to search. With the controller, put Window Switcher on a button or the Quick Menu wheel. Previews need Screen Recording permission.")
@@ -304,8 +315,6 @@ struct WindowsToolPane: View {
                 Text("Console Mode uses Apple's own tools: ⇧⌘5 for screenshots and screen recording (area, window or full screen, with audio). Click the thumbnail that appears to mark up, crop or redact; then Console Mode shrinks the file automatically (Optimizer). On the controller, Create opens the capture tools.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-        }
-        .formStyle(.grouped)
     }
 }
 
@@ -339,3 +348,4 @@ struct IslandPane: View {
         .formStyle(.grouped)
     }
 }
+

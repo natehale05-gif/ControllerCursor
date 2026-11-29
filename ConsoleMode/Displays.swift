@@ -127,8 +127,17 @@ struct DisplaysPane: View {
     @State private var dragging: CGDirectDisplayID?
     @State private var dragOffset: CGSize = .zero
 
+    /// The Displays page: arrangement, then screen size and the keyboard
     var body: some View {
         Form {
+            sections
+            DisplayPane(settings: settings).sections
+        }
+        .formStyle(.grouped)
+        .onAppear { arrangement.reload() }
+    }
+
+    @ViewBuilder var sections: some View {
             Section {
                 if arrangement.items.count < 2 {
                     VStack(spacing: 8) {
@@ -162,9 +171,6 @@ struct DisplaysPane: View {
                 Text("Quick Menu (hold L2) + L3 jumps straight to the next display. L2 + L1 / R1 switches desktops.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-        }
-        .formStyle(.grouped)
-        .onAppear { arrangement.reload() }
     }
 
     private var canvas: some View {
