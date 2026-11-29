@@ -211,7 +211,9 @@ final class ClipboardManager: ObservableObject {
         }
         guard let c = e.characters, !c.isEmpty else { return }
         typed = String((typed + c).suffix(64))
-        guard let snip = tools.snippets.first(where: { !$0.trigger.isEmpty && typed.hasSuffix($0.trigger) }) else { return }
+        // Triggers need at least 2 characters and some text, so a half-made snippet never eats keys
+        guard let snip = tools.snippets.first(where: { $0.trigger.count >= 2 && !$0.text.isEmpty && typed.hasSuffix($0.trigger) })
+        else { return }
         typed = ""
         let trigger = snip.trigger
         // Let the last key land, then swap the trigger for the text

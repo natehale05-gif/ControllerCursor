@@ -7,6 +7,8 @@ protocol ControllerDelegate: AnyObject {
     func controllerActivity()
     func toggleKeyboard()
     var keyboardVisible: Bool { get }
+    /// Something open wants the buttons (keyboard, panels, teleprompter, Dynamic Island); the sticks keep working unless keyboardVisible
+    var buttonsCaptured: Bool { get }
     /// While the keyboard is open, buttons act like a PS5 keyboard. Return true if handled.
     func keyboardButton(_ button: PadButton, down: Bool) -> Bool
     func controllerChanged()
@@ -398,7 +400,7 @@ final class ControllerManager {
         delegate?.controllerActivity()
         defer { delegate?.buttonsChanged(quickMenu: quickMenuHeld) }
         var p = Press(start: now, binding: b == .l2 ? ButtonBinding(press: .none) : bindingFor(b))
-        if delegate?.keyboardVisible == true, delegate?.keyboardButton(b, down: true) == true {
+        if delegate?.buttonsCaptured == true, delegate?.keyboardButton(b, down: true) == true {
             p.handledByKeyboard = true
             down[b] = p
             return

@@ -74,13 +74,13 @@ struct ClipboardPane: View {
                 Toggle("Expand snippets as you type", isOn: $settings.data.tools.snippetsEnabled)
                 ForEach($settings.data.tools.snippets) { $snip in
                     HStack(alignment: .top) {
-                        TextField("Trigger", text: $snip.trigger).frame(width: 120).font(.body.monospaced())
+                        TextField("e.g. ;addr", text: $snip.trigger).frame(width: 120).font(.body.monospaced())
                         TextField("Text", text: $snip.text, axis: .vertical).lineLimit(1...4)
                         Button { settings.data.tools.snippets.removeAll { $0.id == snip.id } } label: { Image(systemName: "minus.circle") }
                             .buttonStyle(.borderless)
                     }
                 }
-                Button("Add Snippet") { settings.data.tools.snippets.append(Snippet(trigger: ";", text: "")) }
+                Button("Add Snippet") { settings.data.tools.snippets.append(Snippet(trigger: "", text: "")) }
             } header: {
                 Text("Snippets")
             } footer: {

@@ -35,6 +35,7 @@ final class Optimizer: ObservableObject {
         RunLoop.main.add(t, forMode: .common)
         watchTimer = t
         scanFolders()
+        queue.async { [weak self] in self?.cleanOriginals() }
     }
 
     static var screenshotFolder: URL {
@@ -145,31 +146,51 @@ final class Optimizer: ObservableObject {
     static func size(_ url: URL) -> Int64 { (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 0 }
     static func mb(_ b: Int64) -> String { ByteCountFormatter.string(fromByteCount: b, countStyle: .file) }
 
-    /// Puts the original in the backup folder and the new file where it was
+    /// Puts the new file where the original was and the original in the backup folder.
+    /// Never overwrites a different file, and never removes the original until the new file is in place.
     private func replace(_ original: URL, with temp: URL, newExtension: String? = nil, keep: Bool) -> URL? {
         let fm = FileManager.default
         var dest = original
         if let ext = newExtension, ext.lowercased() != original.pathExtension.lowercased() {
-            dest = original.deletingPathExtension().appendingPathExtension(ext)
+            let base = original.deletingPathExtension()
+            dest = base.appendingPathExtension(ext)
+            var n = 2
+            while fm.fileExists(atPath: dest.path) {
+                dest = URL(fileURLWithPath: base.path + " \(n)").appendingPathExtension(ext)
+                n += 1
+            }
+        }
+        // Back up first (a copy, so the original stays put if anything below fails)
+        if keep {
+            let day = Self.originals.appendingPathComponent(String(ISO8601DateFormatter().string(from: Date()).prefix(10)), isDirectory: true)
+            try? fm.createDirectory(at: day, withIntermediateDirectories: true)
+            var backup = day.appendingPathComponent(original.lastPathComponent)
+            if fm.fileExists(atPath: backup.path) { backup = day.appendingPathComponent(UUID().uuidString.prefix(6) + "-" + original.lastPathComponent) }
+            guard (try? fm.copyItem(at: original, to: backup)) != nil else { try? fm.removeItem(at: temp); return nil }
         }
         do {
-            if keep {
-                let day = Self.originals.appendingPathComponent(ISO8601DateFormatter().string(from: Date()).prefix(10).description, isDirectory: true)
-                try fm.createDirectory(at: day, withIntermediateDirectories: true)
-                var backup = day.appendingPathComponent(original.lastPathComponent)
-                if fm.fileExists(atPath: backup.path) {
-                    backup = day.appendingPathComponent(UUID().uuidString.prefix(6) + "-" + original.lastPathComponent)
-                }
-                try fm.moveItem(at: original, to: backup)
+            if dest == original {
+                _ = try fm.replaceItemAt(original, withItemAt: temp)
             } else {
-                try fm.removeItem(at: original)
+                try fm.moveItem(at: temp, to: dest)
+                try? fm.removeItem(at: original)
             }
-            if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
-            try fm.moveItem(at: temp, to: dest)
-            Self.markDone(dest)
-            return dest
         } catch {
+            try? fm.removeItem(at: temp)
             return nil
+        }
+        Self.markDone(dest)
+        return dest
+    }
+
+    /// Backups older than two weeks are cleared out
+    private func cleanOriginals() {
+        let fm = FileManager.default
+        guard let days = try? fm.contentsOfDirectory(at: Self.originals, includingPropertiesForKeys: [.creationDateKey]) else { return }
+        let cutoff = Date().addingTimeInterval(-14 * 24 * 3600)
+        for d in days {
+            let created = (try? d.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? Date()
+            if created < cutoff { try? fm.removeItem(at: d) }
         }
     }
 
@@ -180,10 +201,13 @@ final class Optimizer: ObservableObject {
     // MARK: Images
 
     /// Re-encodes an image; returns nil when it didn't get smaller
-    func encodeImage(_ img: CGImage, as type: UTType, quality: Double) -> Data? {
+    func encodeImage(_ img: CGImage, as type: UTType, quality: Double, dpi: Double? = nil) -> Data? {
         let data = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        var props: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: quality]
+        // Keep the resolution so Retina screenshots don't open at double size
+        if let dpi { props[kCGImagePropertyDPIWidth] = dpi; props[kCGImagePropertyDPIHeight] = dpi }
+        CGImageDestinationAddImage(dest, img, props as CFDictionary)
         return CGImageDestinationFinalize(dest) ? data as Data : nil
     }
 
@@ -207,6 +231,7 @@ final class Optimizer: ObservableObject {
             img = thumb
         }
         let original = Self.size(url)
+        let dpi = (CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any])?[kCGImagePropertyDPIWidth] as? Double
         let ext = url.pathExtension.lowercased()
         var type: UTType = .png, newExt = ext
         if ["jpg", "jpeg"].contains(ext) { type = .jpeg }
@@ -217,7 +242,7 @@ final class Optimizer: ObservableObject {
             type = Self.hasAlpha(img) ? .png : .jpeg; newExt = type == .png ? "png" : "jpg"
         }
         var quality = t.imageQuality
-        var data = encodeImage(img, as: type, quality: quality)
+        var data = encodeImage(img, as: type, quality: quality, dpi: dpi)
         // Fit under the size limit: lower quality, then shrink
         if let limit {
             var scaled = img
@@ -227,7 +252,7 @@ final class Optimizer: ObservableObject {
                 if type != .png, quality > 0.45 { quality -= 0.1 }
                 else if let smaller = Self.scale(scaled, by: 0.8) { scaled = smaller }
                 else { break }
-                data = encodeImage(scaled, as: type, quality: quality)
+                data = encodeImage(scaled, as: type, quality: quality, dpi: dpi)
             }
         }
         guard let data, Int64(data.count) < original || newExt != ext else { Self.markDone(url); return nil }
@@ -253,7 +278,11 @@ final class Optimizer: ObservableObject {
         guard tools.optimizeClipboard else { return }
         let pb = NSPasteboard.general
         let change = pb.changeCount
-        guard let raw = pb.data(forType: .png) ?? pb.data(forType: .tiff),
+        // Only a plain image: never touch copies that also carry text, cells, slides or app data
+        let imageTypes: Set<String> = ["public.png", "public.tiff", "public.jpeg", "public.heic", "NeXT TIFF v4.0 pasteboard type",
+                                       "Apple PNG pasteboard type"]
+        guard let types = pb.types, !types.isEmpty, types.allSatisfy({ imageTypes.contains($0.rawValue) }),
+              let raw = pb.data(forType: .png) ?? pb.data(forType: .tiff),
               let src = CGImageSourceCreateWithData(raw as CFData, nil),
               let img = CGImageSourceCreateImageAtIndex(src, 0, nil), !Self.hasAlpha(img) else { return }
         let q = tools.imageQuality
@@ -289,29 +318,45 @@ final class Optimizer: ObservableObject {
     // MARK: Video
 
     private func optimizeVideo(_ url: URL, settings t: ToolSettings, limit: Int64?, done: @escaping (URL?) -> Void) {
-        let asset = AVURLAsset(url: url)
-        let preset: String
+        var presets: [String]
         switch t.maxVideoHeight {
-        case ..<800: preset = AVAssetExportPreset1280x720
-        case ..<1500: preset = AVAssetExportPresetHEVC1920x1080
-        default: preset = AVAssetExportPresetHEVC3840x2160
+        case ..<800: presets = [AVAssetExportPreset1280x720]
+        case ..<1500: presets = [AVAssetExportPresetHEVC1920x1080]
+        default: presets = [AVAssetExportPresetHEVC3840x2160]
         }
-        guard let export = AVAssetExportSession(asset: asset, presetName: preset) else { done(nil); return }
+        // To fit under a size, step down in resolution until it fits (the whole video, never cut short)
+        if limit != nil {
+            presets += [AVAssetExportPreset1280x720, AVAssetExportPreset960x540, AVAssetExportPreset640x480]
+        }
         let ext = url.pathExtension.lowercased() == "mov" ? "mov" : "mp4"
+        exportVideo(url, presets: presets, ext: ext, limit: limit, keep: t.keepOriginals, done: done)
+    }
+
+    private func exportVideo(_ url: URL, presets: [String], ext: String, limit: Int64?, keep: Bool, done: @escaping (URL?) -> Void) {
+        guard let preset = presets.first, let export = AVAssetExportSession(asset: AVURLAsset(url: url), presetName: preset) else {
+            Self.markDone(url); done(nil); return
+        }
         let tmp = tempURL(ext)
         export.outputURL = tmp
         export.outputFileType = ext == "mov" ? .mov : .mp4
         export.shouldOptimizeForNetworkUse = true
-        if let limit { export.fileLengthLimit = limit }
         export.exportAsynchronously { [weak self] in
             guard let self else { return }
-            guard export.status == .completed, Self.size(tmp) > 0, Self.size(tmp) < Self.size(url) || limit != nil else {
+            let size = Self.size(tmp)
+            guard export.status == .completed, size > 0 else {
                 try? FileManager.default.removeItem(at: tmp)
-                Self.markDone(url)
-                done(nil)
+                Self.markDone(url); done(nil); return
+            }
+            if let limit, size > limit, presets.count > 1 {
+                try? FileManager.default.removeItem(at: tmp)
+                self.exportVideo(url, presets: Array(presets.dropFirst()), ext: ext, limit: limit, keep: keep, done: done)
                 return
             }
-            done(self.replace(url, with: tmp, keep: t.keepOriginals))
+            guard size < Self.size(url) else {
+                try? FileManager.default.removeItem(at: tmp)
+                Self.markDone(url); done(nil); return
+            }
+            done(self.replace(url, with: tmp, keep: keep))
         }
     }
 

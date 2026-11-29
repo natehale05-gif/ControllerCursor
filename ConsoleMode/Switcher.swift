@@ -54,6 +54,11 @@ final class WindowSwitcher: NSObject, ObservableObject, NSWindowDelegate {
         }
         p.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        // ⌥ may have been let go before the switcher came up
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            guard let self, self.isVisible, self.openedWithOption, !NSEvent.modifierFlags.contains(.option) else { return }
+            self.choose()
+        }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] e in
             guard let self, self.isVisible else { return e }
             if e.type == .flagsChanged {

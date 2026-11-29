@@ -139,6 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         SoundManager.shared.stopAll()   // never leave an app muted
+        SoundManager.shared.restoreMicOnQuit()
         showArrow()
         voice.stop()
         settings.saveNow()
@@ -161,6 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         out.crossAnyEdge = d.crossAnyEdge
         controllers.applyTriggers()
         controllers.applyGyro()
+        if switcherHotKey != nil || d.tools.windowSwitcher { updateSwitcherHotKey() }
         if d.tools.islandEnabled != islandWasOn || d.tools.islandAllScreens != islandAllWas {
             islandWasOn = d.tools.islandEnabled
             islandAllWas = d.tools.islandAllScreens
@@ -356,9 +358,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         keys.register(key: kVK_ANSI_V, command: true, option: true, control: true) { [weak self] in self?.runTool(.pastePlainText) }
         keys.register(key: kVK_ANSI_M, command: true, option: true, control: true) { [weak self] in self?.runTool(.micMute) }
         keys.register(key: kVK_ANSI_P, command: true, option: true, control: true) { [weak self] in self?.runTool(.teleprompter) }
-        keys.register(key: kVK_Tab, option: true) { [weak self] in
-            guard let self, self.settings.data.tools.windowSwitcher else { return }
-            if self.switcher.isVisible { self.switcher.move(1) } else { self.switcher.show(withOption: true) }
+        updateSwitcherHotKey()
+    }
+
+    private var switcherHotKey: UInt32?
+
+    /// ⌥Tab belongs to the window switcher only while it's turned on
+    private func updateSwitcherHotKey() {
+        let want = settings.data.tools.windowSwitcher
+        if want, switcherHotKey == nil {
+            switcherHotKey = HotKeys.shared.register(key: kVK_Tab, option: true) { [weak self] in
+                guard let self else { return }
+                if self.switcher.isVisible { self.switcher.move(1) } else { self.switcher.show(withOption: true) }
+            }
+        } else if !want, let id = switcherHotKey {
+            HotKeys.shared.unregister(id)
+            switcherHotKey = nil
         }
     }
 
@@ -563,9 +578,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
 
     /// The keyboard or Control Center is open, so buttons and the left stick drive it
     var keyboardVisible: Bool {
-        keyboard.isVisible || controlCenter.isVisible || clipboardPanel.isVisible || switcher.isVisible || Teleprompter.shared.isVisible
-            || DynamicIsland.shared.expanded
+        keyboard.isVisible || controlCenter.isVisible || clipboardPanel.isVisible || switcher.isVisible
     }
+
+    var buttonsCaptured: Bool { keyboardVisible || Teleprompter.shared.isVisible || DynamicIsland.shared.expanded }
 
     func toggleKeyboard() {
         keyboard.keySize = CGFloat(settings.data.keyboardKeySize)

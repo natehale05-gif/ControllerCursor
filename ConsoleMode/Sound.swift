@@ -135,6 +135,9 @@ final class SoundManager: ObservableObject {
 
     func toggleMic() { setMicMuted(!micMuted) }
 
+    /// A mic muted by turning its volume down would stay at zero after quitting; turn it back up
+    func restoreMicOnQuit() { if softMuted { setMicMuted(false) } }
+
     /// Mutes the current microphone (hardware mute when it has one, otherwise input volume to zero)
     func setMicMuted(_ mute: Bool) {
         let dev = defaultInput
@@ -163,22 +166,30 @@ final class SoundManager: ObservableObject {
 
     // MARK: Apps playing sound
 
-    private var processByBundle: [String: AudioObjectID] = [:]
+    private var processByBundle: [String: [AudioObjectID]] = [:]
+    private var playingByBundle: Set<String> = []
+    /// Apps whose volume couldn't be changed; not retried until the slider moves again
+    private var failed: Set<String> = []
+    private var playingStreak: [String: Int] = [:]
 
     func refreshApps() {
         guard #available(macOS 14.2, *) else { return }
         let system = AudioObjectID(kAudioObjectSystemObject)
-        var found: [String: (AudioObjectID, Bool)] = [:]
+        var found: [String: ([AudioObjectID], Bool)] = [:]
         for obj in Self.array(system, kAudioHardwarePropertyProcessObjectList) {
             guard let bundle = Self.string(obj, kAudioProcessPropertyBundleID), !bundle.isEmpty,
                   bundle != Bundle.main.bundleIdentifier else { continue }
             let playing = Self.get(obj, kAudioProcessPropertyIsRunningOutput, kAudioObjectPropertyScopeGlobal, UInt32(0)) != 0
             // Helper processes (e.g. "com.google.Chrome.helper") count as their app
             let appID = Self.appBundle(for: bundle)
-            if let existing = found[appID], existing.1 && !playing { continue }
-            found[appID] = (obj, playing)
+            var entry = found[appID] ?? ([], false)
+            entry.0.append(obj)
+            entry.1 = entry.1 || playing
+            found[appID] = entry
         }
-        processByBundle = found.mapValues { $0.0 }
+        processByBundle = found.mapValues { $0.0.sorted() }
+        playingByBundle = Set(found.filter { $0.value.1 }.map(\.key))
+        checkSilentTaps()
         let saved = AppSettings.shared.data.tools.appVolumes
         var list: [AppAudio] = []
         for (id, info) in found where info.1 || saved[id] != nil {
@@ -212,6 +223,7 @@ final class SoundManager: ObservableObject {
         let value = (abs(v - 1) < 0.03) ? 1 : v
         if value == 1 { AppSettings.shared.data.tools.appVolumes[bundle] = nil }
         else { AppSettings.shared.data.tools.appVolumes[bundle] = value }
+        failed.remove(bundle)
         if #available(macOS 14.2, *), let tap = taps[bundle] as? AppTap { tap.gain = Float(value) }
         syncTaps()
     }
@@ -220,20 +232,37 @@ final class SoundManager: ObservableObject {
     private func syncTaps() {
         guard #available(macOS 14.2, *) else { return }
         let wanted = AppSettings.shared.data.tools.appVolumes
-        for (bundle, tap) in taps where wanted[bundle] == nil || processByBundle[bundle] != (tap as? AppTap)?.process {
+        for (bundle, tap) in taps where wanted[bundle] == nil || processByBundle[bundle] != (tap as? AppTap)?.processes {
             (tap as? AppTap)?.stop()
             taps[bundle] = nil
         }
         guard let output = outputs.first(where: { $0.id == defaultOutput }) else { return }
-        for (bundle, gain) in wanted where taps[bundle] == nil {
-            guard let process = processByBundle[bundle] else { continue }
+        for (bundle, gain) in wanted where taps[bundle] == nil && !failed.contains(bundle) {
+            guard let processes = processByBundle[bundle], !processes.isEmpty else { continue }
             do {
-                let tap = try AppTap(process: process, outputUID: output.uid, gain: Float(gain))
+                let tap = try AppTap(processes: processes, outputUID: output.uid, gain: Float(gain))
                 taps[bundle] = tap
                 mixerMessage = nil
             } catch {
-                mixerMessage = "Allow “System Audio Recording” for Console Mode in System Settings → Privacy & Security to change app volumes."
+                failed.insert(bundle)
+                mixerMessage = "Couldn't change that app's volume. Allow “System Audio Recording” for Console Mode in System Settings → Privacy & Security, then move the slider again."
             }
+        }
+    }
+
+    /// If an app is playing but nothing reaches us (permission missing), its sound would be lost. Put it back.
+    private func checkSilentTaps() {
+        guard #available(macOS 14.2, *) else { return }
+        for b in playingStreak.keys where !playingByBundle.contains(b) { playingStreak[b] = nil }
+        for b in playingByBundle { playingStreak[b, default: 0] += 1 }
+        for (bundle, any) in taps {
+            // Only judge a new tap, after the app has been playing for a few seconds
+            guard let tap = any as? AppTap, tap.age > 4, tap.age < 30, (playingStreak[bundle] ?? 0) >= 2 else { continue }
+            if tap.heardSound { continue }
+            tap.stop()
+            taps[bundle] = nil
+            failed.insert(bundle)
+            mixerMessage = "Allow “System Audio Recording” for Console Mode in System Settings → Privacy & Security to change app volumes, then move the slider again."
         }
     }
 
@@ -254,22 +283,27 @@ final class SoundManager: ObservableObject {
 /// Mutes one app's audio at the source and plays it back through the current output at a different volume
 @available(macOS 14.2, *)
 final class AppTap {
-    let process: AudioObjectID
+    let processes: [AudioObjectID]
+    private let created = Date()
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var procID: AudioDeviceIOProcID?
-    private let gainBox = UnsafeMutablePointer<Float>.allocate(capacity: 1)
+    /// [0] = gain, [1] = 1 once any non-silent audio has come through
+    private let shared = UnsafeMutablePointer<Float>.allocate(capacity: 2)
     var gain: Float {
-        get { gainBox.pointee }
-        set { gainBox.pointee = newValue }
+        get { shared[0] }
+        set { shared[0] = newValue }
     }
+    var heardSound: Bool { shared[1] > 0 }
+    var age: TimeInterval { Date().timeIntervalSince(created) }
 
     struct Failure: Error {}
 
-    init(process: AudioObjectID, outputUID: String, gain: Float) throws {
-        self.process = process
-        gainBox.pointee = gain
-        let desc = CATapDescription(stereoMixdownOfProcesses: [process])
+    init(processes: [AudioObjectID], outputUID: String, gain: Float) throws {
+        self.processes = processes
+        shared[0] = gain
+        shared[1] = 0
+        let desc = CATapDescription(stereoMixdownOfProcesses: processes)
         desc.uuid = UUID()
         desc.muteBehavior = .mutedWhenTapped
         desc.isPrivate = true
@@ -289,22 +323,36 @@ final class AppTap {
             AudioHardwareDestroyProcessTap(tapID)
             throw Failure()
         }
-        let box = gainBox
+        let box = shared
         let status = AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, nil) { _, input, _, output, _ in
             let ins = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
             let outs = UnsafeMutableAudioBufferListPointer(output)
-            let g = box.pointee
-            for (i, out) in outs.enumerated() {
-                guard let dst = out.mData?.assumingMemoryBound(to: Float.self) else { continue }
-                let dstCount = Int(out.mDataByteSize) / MemoryLayout<Float>.size
-                guard !ins.isEmpty, let src = ins[min(i, ins.count - 1)].mData?.assumingMemoryBound(to: Float.self) else {
-                    memset(dst, 0, Int(out.mDataByteSize)); continue
-                }
-                let srcCount = Int(ins[min(i, ins.count - 1)].mDataByteSize) / MemoryLayout<Float>.size
-                let n = min(dstCount, srcCount)
-                for j in 0..<n { dst[j] = max(-1, min(1, src[j] * g)) }
-                if dstCount > n { for j in n..<dstCount { dst[j] = 0 } }
+            let g = box[0]
+            // The tap is the last input stream (a headset's own mic comes first); stereo, interleaved
+            guard let tapBuf = ins.last, let src = tapBuf.mData?.assumingMemoryBound(to: Float.self) else {
+                for out in outs { if let d = out.mData { memset(d, 0, Int(out.mDataByteSize)) } }
+                return
             }
+            let srcCh = max(1, Int(tapBuf.mNumberChannels))
+            let srcFrames = Int(tapBuf.mDataByteSize) / (MemoryLayout<Float>.size * srcCh)
+            var channel = 0
+            var loud = false
+            for out in outs {
+                let ch = max(1, Int(out.mNumberChannels))
+                defer { channel += ch }
+                guard let dst = out.mData?.assumingMemoryBound(to: Float.self) else { continue }
+                let frames = Int(out.mDataByteSize) / (MemoryLayout<Float>.size * ch)
+                let n = min(frames, srcFrames)
+                for f in 0..<n {
+                    for c in 0..<ch {
+                        let v = src[f * srcCh + min(channel + c, srcCh - 1)]
+                        if v != 0 { loud = true }
+                        dst[f * ch + c] = max(-1, min(1, v * g))
+                    }
+                }
+                if frames > n { memset(dst + n * ch, 0, (frames - n) * ch * MemoryLayout<Float>.size) }
+            }
+            if loud { box[1] = 1 }
         }
         guard status == noErr, let procID, AudioDeviceStart(aggregateID, procID) == noErr else {
             stop()
@@ -324,6 +372,6 @@ final class AppTap {
 
     deinit {
         stop()
-        gainBox.deallocate()
+        shared.deallocate()
     }
 }

@@ -19,7 +19,14 @@ final class Teleprompter: ObservableObject {
     private var panel: NSPanel?
     private var timer: Timer?
     private var engine: AVAudioEngine?
-    private var request: SFSpeechAudioBufferRecognitionRequest?
+    /// Read from the audio thread, swapped on the main thread
+    private let requestLock = NSLock()
+    private var _request: SFSpeechAudioBufferRecognitionRequest?
+    private var request: SFSpeechAudioBufferRecognitionRequest? {
+        get { requestLock.lock(); defer { requestLock.unlock() }; return _request }
+        set { requestLock.lock(); _request = newValue; requestLock.unlock() }
+    }
+    private var taskID = 0
     private var task: SFSpeechRecognitionTask?
     private var restartWork: DispatchWorkItem?
     private var normalized: [String] = []
@@ -236,9 +243,12 @@ final class Teleprompter: ObservableObject {
         if recognizer.supportsOnDeviceRecognition { req.requiresOnDeviceRecognition = true }
         request = req
         var matchedInTask = 0
+        taskID += 1
+        let myID = taskID
         task = recognizer.recognitionTask(with: req) { [weak self] result, error in
             DispatchQueue.main.async {
-                guard let self, self.running else { return }
+                // A replaced task reports a cancel error; ignore anything from old tasks
+                guard let self, self.running, myID == self.taskID else { return }
                 if let result {
                     let heard = result.bestTranscription.segments.map { Self.norm($0.substring) }.filter { !$0.isEmpty }
                     if heard.count > matchedInTask {

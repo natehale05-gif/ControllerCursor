@@ -54,7 +54,7 @@ final class DynamicIsland: ObservableObject {
     // MARK: Lifecycle
 
     func start() {
-        guard tools.islandEnabled, !suspended else { stop(); return }
+        guard tools.islandEnabled, !suspended, screen != nil else { stop(); return }
         if panel == nil {
             let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             p.isOpaque = false
@@ -140,17 +140,16 @@ final class DynamicIsland: ObservableObject {
         let base = notchSize.width
         if let f = flash {
             let textWidth = (f.text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold)]).width
-            return min(600, max(base + 150, textWidth + 70))
+            return min(600, max(base, textWidth + 70))
         }
-        return hasActivity ? base + 150 : base
+        // Only a running timer or download widens it, and only a little, so menu bar icons stay reachable
+        return timerEnd != nil || downloading != nil ? base + 90 : base
     }
 
     /// A message drops down below the notch so it's never hidden behind it
     var collapsedHeight: CGFloat { notchSize.height + (flash != nil ? 34 : 0) }
 
-    var hasActivity: Bool {
-        flash != nil || timerEnd != nil || nowPlaying?.playing == true || downloading != nil || SoundManager.shared.micMuted
-    }
+    var hasActivity: Bool { flash != nil || timerEnd != nil || downloading != nil }
 
     // MARK: Hover
 
@@ -193,7 +192,8 @@ final class DynamicIsland: ObservableObject {
 
     /// Console Mode's own messages appear in the island instead of a separate popup
     func show(_ text: String, symbol: String, tint: NSColor, duration: TimeInterval) -> Bool {
-        guard tools.islandEnabled, tools.islandMessages, panel?.isVisible == true, screen != nil else { return false }
+        // Only when you're looking at that display
+        guard tools.islandEnabled, tools.islandMessages, panel?.isVisible == true, let s = screen, NSScreen.withPointer == s else { return false }
         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { flash = Flash(text: text, symbol: symbol, tint: tint) }
         flashWork?.cancel()
         let w = DispatchWorkItem { [weak self] in withAnimation(.easeOut(duration: 0.25)) { self?.flash = nil } }
@@ -219,45 +219,86 @@ final class DynamicIsland: ObservableObject {
 
     private var lastArtKey = ""
 
-    private func refreshNowPlaying() {
-        var found: NowPlaying?
-        for (id, app) in [("com.apple.Music", "Music"), ("com.spotify.client", "Spotify")] {
-            guard NSRunningApplication.runningApplications(withBundleIdentifier: id).first != nil else { continue }
-            let src = """
-            tell application "\(app)"
-                if player state is stopped then return ""
-                set s to "paused"
-                if player state is playing then set s to "playing"
-                return s & linefeed & (name of current track) & linefeed & (artist of current track)
-            end tell
-            """
-            var err: NSDictionary?
-            guard let out = NSAppleScript(source: src)?.executeAndReturnError(&err).stringValue, !out.isEmpty else { continue }
-            let parts = out.components(separatedBy: "\n")
-            guard parts.count >= 3 else { continue }
-            let np = NowPlaying(title: parts[1], artist: parts[2], playing: parts[0] == "playing", app: app,
-                                art: nowPlaying?.title == parts[1] ? nowPlaying?.art : nil)
-            if found == nil || (np.playing && found?.playing != true) { found = np }
-        }
-        if found != nowPlaying { nowPlaying = found }
-        if let np = found, np.art == nil, lastArtKey != np.title { lastArtKey = np.title; loadArt(np) }
+    private let scriptQueue = DispatchQueue(label: "consolemode.island.scripts", qos: .utility)
+    private var scriptBusy = false
+
+    /// Runs AppleScript in a separate process off the main thread, so a stuck Music or Spotify can't freeze anything
+    private static func osascript(_ source: String) -> String? {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        p.arguments = ["-e", source]
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return nil }
+        let killer = DispatchWorkItem { if p.isRunning { p.terminate() } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 3, execute: killer)
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        killer.cancel()
+        return String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private func loadArt(_ np: NowPlaying) {
-        if np.app == "Music" {
-            var err: NSDictionary?
-            let d = NSAppleScript(source: "tell application \"Music\" to get raw data of artwork 1 of current track")?
-                .executeAndReturnError(&err).data
-            if let d, let img = NSImage(data: d) { nowPlaying?.art = img }
-        } else {
-            var err: NSDictionary?
-            guard let s = NSAppleScript(source: "tell application \"Spotify\" to get artwork url of current track")?
-                .executeAndReturnError(&err).stringValue, let url = URL(string: s) else { return }
-            URLSession.shared.dataTask(with: url) { data, _, _ in
-                guard let data, let img = NSImage(data: data) else { return }
-                DispatchQueue.main.async { if self.nowPlaying?.title == np.title { self.nowPlaying?.art = img } }
-            }.resume()
+    private func refreshNowPlaying() {
+        let apps = [("com.apple.Music", "Music"), ("com.spotify.client", "Spotify")]
+            .filter { !NSRunningApplication.runningApplications(withBundleIdentifier: $0.0).isEmpty }
+        guard !apps.isEmpty else { if nowPlaying != nil { nowPlaying = nil }; return }
+        guard !scriptBusy else { return }
+        scriptBusy = true
+        let previous = nowPlaying
+        scriptQueue.async { [weak self] in
+            var found: NowPlaying?
+            for (_, app) in apps {
+                let src = """
+                if application "\(app)" is running then
+                    tell application "\(app)"
+                        if player state is stopped then return ""
+                        set s to "paused"
+                        if player state is playing then set s to "playing"
+                        return s & linefeed & (name of current track) & linefeed & (artist of current track)
+                    end tell
+                end if
+                return ""
+                """
+                guard let out = Self.osascript(src), !out.isEmpty else { continue }
+                let parts = out.components(separatedBy: "\n")
+                guard parts.count >= 3 else { continue }
+                var np = NowPlaying(title: parts[1], artist: parts[2], playing: parts[0] == "playing", app: app,
+                                    art: previous?.title == parts[1] ? previous?.art : nil)
+                if np.art == nil { np.art = Self.artwork(app) }
+                if found == nil || (np.playing && found?.playing != true) { found = np }
+            }
+            DispatchQueue.main.async {
+                self?.scriptBusy = false
+                if found != self?.nowPlaying { self?.nowPlaying = found }
+            }
         }
+    }
+
+    private static func artwork(_ app: String) -> NSImage? {
+        if app == "Music" {
+            let path = FileManager.default.temporaryDirectory.appendingPathComponent("cm-artwork").path
+            let src = """
+            if application "Music" is running then
+                tell application "Music"
+                    try
+                        set d to raw data of artwork 1 of current track
+                        set f to open for access (POSIX file "\(path)") with write permission
+                        set eof f to 0
+                        write d to f
+                        close access f
+                        return "ok"
+                    end try
+                end tell
+            end if
+            return ""
+            """
+            guard osascript(src) == "ok" else { return nil }
+            return NSImage(contentsOfFile: path)
+        }
+        guard let s = osascript("if application \"Spotify\" is running then tell application \"Spotify\" to return artwork url of current track"),
+              let url = URL(string: s), let data = try? Data(contentsOf: url) else { return nil }
+        return NSImage(data: data)
     }
 
     // MARK: Calendar
