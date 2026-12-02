@@ -150,7 +150,7 @@ final class Clothesline: NSObject, ObservableObject {
     func markup(_ item: ClipItem) {
         let url = item.captureURL ?? item.imageFile.map { ClipboardManager.folder.appendingPathComponent($0) }
         guard let url, let preview = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Preview") else { return }
-        NSWorkspace.shared.open([url], withApplicationAt: preview, configuration: .init())
+        NSWorkspace.shared.open([url], withApplicationAt: preview, configuration: NSWorkspace.OpenConfiguration())
         hide()
     }
 
