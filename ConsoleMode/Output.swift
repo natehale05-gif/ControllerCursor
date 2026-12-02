@@ -130,6 +130,7 @@ final class Output {
         let type: CGEventType = leftDown ? .leftMouseDragged : .mouseMoved
         guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: target,
                               mouseButton: .left) else { return }
+        e.flags = Self.physicalModifiers()
         e.setIntegerValueField(.mouseEventDeltaX, value: Int64(ix))
         e.setIntegerValueField(.mouseEventDeltaY, value: Int64(iy))
         if leftDown { e.setIntegerValueField(.mouseEventClickState, value: Int64(clickCount)) }
@@ -145,6 +146,7 @@ final class Output {
         guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: target,
                               mouseButton: .left) else { return }
         let current = Self.pointerLocation()
+        e.flags = Self.physicalModifiers()
         e.setIntegerValueField(.mouseEventDeltaX, value: Int64(target.x - current.x))
         e.setIntegerValueField(.mouseEventDeltaY, value: Int64(target.y - current.y))
         e.post(tap: .cghidEventTap)
@@ -183,9 +185,22 @@ final class Output {
         post(.otherMouseUp, button: .center, at: p, clicks: 1)
     }
 
+    /// Only the modifier keys you're physically holding. Without this, a click could pick up the Control
+    /// from a shortcut Console Mode just sent and turn into a Control-click (a right-click menu).
+    static func physicalModifiers() -> CGEventFlags {
+        var f: CGEventFlags = []
+        func down(_ k: CGKeyCode) -> Bool { CGEventSource.keyState(.hidSystemState, key: k) }
+        if down(55) || down(54) { f.insert(.maskCommand) }
+        if down(56) || down(60) { f.insert(.maskShift) }
+        if down(58) || down(61) { f.insert(.maskAlternate) }
+        if down(59) || down(62) { f.insert(.maskControl) }
+        return f
+    }
+
     private func post(_ type: CGEventType, button: CGMouseButton, at p: CGPoint, clicks: Int) {
         guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: p,
                               mouseButton: button) else { return }
+        e.flags = Self.physicalModifiers()
         e.setIntegerValueField(.mouseEventClickState, value: Int64(clicks))
         e.post(tap: .cghidEventTap)
     }

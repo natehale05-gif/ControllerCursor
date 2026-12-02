@@ -449,7 +449,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         case .dynamicIsland:
             if DynamicIsland.shared.screen == nil {
                 toast.show("No notch on this Mac. Turn on “Show on displays without a notch” in Dynamic Island settings", symbol: "capsule", on: NSScreen.withPointer)
-            } else { DynamicIsland.shared.toggleExpanded() }
+            } else { DynamicIsland.shared.toggleExpanded(byController: true) }
         default: break
         }
         controllers.rumble(0.25)
@@ -663,12 +663,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
 
     /// The keyboard or Control Center is open, so buttons and the left stick drive it
     var keyboardVisible: Bool {
-        keyboard.isVisible || controlCenter.isVisible || clipboardPanel.isVisible || switcher.isVisible || Clothesline.shared.isVisible
+        keyboard.isVisible || controlCenter.isVisible || clipboardPanel.isVisible || switcher.isVisible || Clothesline.shared.ownsController
     }
 
-    var buttonsCaptured: Bool { keyboardVisible || Teleprompter.shared.isVisible || DynamicIsland.shared.expanded }
+    var buttonsCaptured: Bool {
+        keyboardVisible || Teleprompter.shared.isVisible || (DynamicIsland.shared.expanded && DynamicIsland.shared.openedByController)
+    }
 
-    var stickNavigates: Bool { controlCenter.isVisible || clipboardPanel.isVisible || switcher.isVisible || Clothesline.shared.isVisible }
+    var stickNavigates: Bool { controlCenter.isVisible || clipboardPanel.isVisible || switcher.isVisible || Clothesline.shared.ownsController }
 
     func toggleKeyboard() {
         keyboard.keySize = CGFloat(settings.data.keyboardKeySize)
@@ -690,12 +692,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
             if down, switcher.handle(button) { controllers.rumble(0.2) }
             return true
         }
-        if Clothesline.shared.isVisible {
+        if Clothesline.shared.ownsController {
             if down, Clothesline.shared.handle(button) { controllers.rumble(0.2) }
             return true
         }
         // Island open: buttons are shortcuts, except when the pointer is on it, where ✕ just clicks
-        if DynamicIsland.shared.expanded, !keyboard.isVisible, !DynamicIsland.shared.pointerInside {
+        if DynamicIsland.shared.expanded, DynamicIsland.shared.openedByController, !keyboard.isVisible, !DynamicIsland.shared.pointerInside {
             guard down else { return true }
             if DynamicIsland.shared.handle(button) { controllers.rumble(0.2); return true }
             return false

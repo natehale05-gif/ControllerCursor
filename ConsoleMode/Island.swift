@@ -264,8 +264,12 @@ final class DynamicIsland: NSObject, ObservableObject, CLLocationManagerDelegate
         }
     }
 
-    func toggleExpanded() {
+    /// Opened with the controller: only then do its buttons become island shortcuts
+    private(set) var openedByController = false
+
+    func toggleExpanded(byController: Bool = false) {
         withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { expanded.toggle() }
+        openedByController = expanded && byController
         if expanded, tools.islandWeather, weather == nil { refreshWeather() }
         if !expanded { cameraOn = false }
     }

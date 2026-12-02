@@ -39,6 +39,9 @@ final class Clothesline: NSObject, ObservableObject {
     private var hideWork: DispatchWorkItem?
     private var keyMonitor: Any?
     var isVisible: Bool { panel?.isVisible ?? false }
+    /// Opened on purpose (not the quick peek after a screenshot): only then do controller buttons drive it
+    private(set) var openedOnPurpose = false
+    var ownsController: Bool { isVisible && openedOnPurpose }
     /// Shown or hidden; the island steps aside while it's down
     var onVisibilityChange: (Bool) -> Void = { _ in }
 
@@ -50,12 +53,14 @@ final class Clothesline: NSObject, ObservableObject {
 
     // MARK: Showing
 
-    func toggle() { isVisible ? hide() : show(search: false) }
+    func toggle() {
+        if isVisible && openedOnPurpose { hide() } else { openedOnPurpose = true; show(search: false) }
+    }
 
     func show(search: Bool, for seconds: TimeInterval? = nil) {
         hideWork?.cancel()
         searching = search
-        if search { query = "" }
+        if search { query = ""; openedOnPurpose = true }
         selected = 0
         let p = panel ?? makePanel()
         panel = p
@@ -122,7 +127,8 @@ final class Clothesline: NSObject, ObservableObject {
 
     /// A new screenshot: show Recents for a moment so you can grab it
     func newCapture() {
-        guard AppSettings.shared.data.tools.clotheslineAutoShow else { return }
+        guard AppSettings.shared.data.tools.clotheslineAutoShow, !isVisible else { return }
+        openedOnPurpose = false
         show(search: false, for: 4)
     }
 
