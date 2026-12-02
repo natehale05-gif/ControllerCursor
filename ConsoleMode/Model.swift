@@ -571,7 +571,7 @@ struct SettingsData: Codable, Equatable {
     /// Quick Menu wheel, clockwise from the top
     var wheel: [ActionKind] = Defaults.wheel
     var tools = ToolSettings()
-    var layoutVersion = 8
+    var layoutVersion = 9
     var lightRed = 0.0, lightGreen = 0.35, lightBlue = 1.0
 
     init() {}
@@ -645,6 +645,14 @@ struct SettingsData: Codable, Equatable {
         }
         // 4.1: clean desktop; your desktop files live in the Desktop tab of Recents instead
         if layoutVersion < 8 { tools.hideDesktopIcons = true; layoutVersion = 8 }
+        // 4.1.1: ✕ toggled music on video/music sites instead of clicking; it clicks now, touchpad plays/pauses
+        if layoutVersion < 9 {
+            for i in profiles.indices where profiles[i].id == Defaults.mediaProfile.id && profiles[i].base[.cross] == Defaults.b(.playPause) {
+                profiles[i].base[.cross] = Defaults.b(.leftClick)
+                profiles[i].base[.touchpad] = Defaults.b(.playPause)
+            }
+            layoutVersion = 9
+        }
     }
 }
 
@@ -725,7 +733,7 @@ enum Defaults {
     /// Video apps and sites: play/pause, seek, captions, full screen
     static let mediaProfile: Profile = {
         var m = base
-        m[.cross] = b(.playPause)
+        m[.touchpad] = b(.playPause)          // ✕ stays a click, so the page still works
         m[.circle] = b(.escape, hold: .closeWindow)
         m[.square] = b(.captions)
         m[.triangle] = b(.videoFullScreen, hold: .voiceTyping)

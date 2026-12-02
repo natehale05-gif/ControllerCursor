@@ -8,6 +8,10 @@ enum GameDetector {
         "com.valvesoftware.steam",          // Steam / Big Picture
         "com.apple.games",                  // Apple Games
         "com.nvidia.gfnpc.mall",            // GeForce NOW
+        "com.nvidia.geforcenow",
+        "com.nvidia.gfnpc",
+        "com.apple.GameCenter",
+        "com.apple.gamecenter",
         "com.epicgames.EpicGamesLauncher",
         "com.blizzard.bnetlauncher",
         "com.heroicgameslauncher.hgl",
@@ -21,6 +25,9 @@ enum GameDetector {
 
     private static var cache: [String: Bool] = [:]
 
+    /// Cloud gaming in a browser tab
+    static let cloudSites = ["GeForce NOW", "Xbox Cloud Gaming", "Boosteroid", "Amazon Luna", "Shadow PC"]
+
     static func isGame(_ app: NSRunningApplication?, extra: [String]) -> Bool {
         guard let app else { return false }
         // Windows games through Wine / CrossOver / Whisky, and Steam games without a bundle ID
@@ -29,7 +36,7 @@ enum GameDetector {
             return true
         }
         guard let id = app.bundleIdentifier else { return false }
-        if extra.contains(id) || builtIn.contains(id) { return true }
+        if extra.contains(id) || builtIn.contains(id) || id.hasPrefix("com.nvidia.") { return true }
         if let known = cache[id] { return known }
         var game = false
         if let url = app.bundleURL {

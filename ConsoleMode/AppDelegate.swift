@@ -210,7 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         "org.mozilla.firefox", "com.microsoft.edgemac", "com.operasoftware.Opera", "com.vivaldi.Vivaldi",
         "com.kagi.kagimacOS", "app.zen-browser.zen",
     ]
-    private static let videoSites = ["YouTube", "Netflix", "Disney+", "Prime Video", "Hulu", "HBO Max", " Max",
+    private static let videoSites = ["YouTube", "Netflix", "Disney+", "Prime Video", "Hulu", "HBO Max", "- Max",
                                      "Twitch", "Vimeo", "Apple TV", "Peacock", "Paramount+", "Crunchyroll", "Plex"]
 
     /// Watching YouTube, Netflix and the like in a browser switches to the Media buttons
@@ -218,8 +218,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
     private var mediaCheckBusy = false
 
     private func updateMediaSite() {
-        guard settings.data.mediaMode, let app = NSWorkspace.shared.frontmostApplication,
+        guard let app = NSWorkspace.shared.frontmostApplication,
               let id = app.bundleIdentifier, Self.browsers.contains(id) else { applyMediaSite(false); return }
+        let mediaOn = settings.data.mediaMode
         // Reading the window title can be slow in a busy browser; never on the main thread
         guard !mediaCheckBusy else { return }
         mediaCheckBusy = true
@@ -232,7 +233,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
                CFGetTypeID(win) == AXUIElementGetTypeID() {
                 var title: CFTypeRef?
                 AXUIElementCopyAttributeValue(win as! AXUIElement, kAXTitleAttribute as CFString, &title)
-                if let t = title as? String, let site = Self.videoSites.first(where: { t.contains($0) }) {
+                let t0 = title as? String ?? ""
+                let cloud = GameDetector.cloudSites.first { t0.contains($0) }
+                DispatchQueue.main.async { self?.setCloudGame(cloud, pid: pid) }
+                if cloud == nil, mediaOn, let t = title as? String, let site = Self.videoSites.first(where: { t.contains($0) }) {
                     watching = true
                     // "Video title - YouTube" → "Video title"
                     var name = t
@@ -247,6 +251,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
             if !watching { DispatchQueue.main.async { if DynamicIsland.shared.browserMedia != nil { DynamicIsland.shared.browserMedia = nil } } }
             DispatchQueue.main.async { self?.mediaCheckBusy = false; self?.applyMediaSite(watching) }
         }
+    }
+
+    private func setCloudGame(_ name: String?, pid: pid_t) {
+        let new = name.map { (pid: pid, name: $0) }
+        guard new?.name != cloudGame?.name || new?.pid != cloudGame?.pid else { return }
+        cloudGame = new
+        frontmostChanged()
     }
 
     private func applyMediaSite(_ watching: Bool) {
@@ -289,9 +300,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         }
         settings.frontmostBundleID = app?.bundleIdentifier
         controllers.applyGestureStates()
-        let game = settings.data.pauseInGames && GameDetector.isGame(app, extra: settings.data.extraGames)
-        setPaused(game ? (app?.localizedName ?? "Game") : nil)
+        let cloud = cloudGame.flatMap { $0.pid == app?.processIdentifier ? $0.name : nil }
+        if cloud == nil { cloudGame = nil }
+        let game = settings.data.pauseInGames && (cloud != nil || GameDetector.isGame(app, extra: settings.data.extraGames))
+        setPaused(game ? (cloud ?? app?.localizedName ?? "Game") : nil)
     }
+
+    /// GeForce NOW / Xbox Cloud Gaming open in the browser in front
+    private var cloudGame: (pid: pid_t, name: String)?
 
     /// While a game is in front, Console Mode steps aside: the game reads the controller itself
     private func setPaused(_ gameName: String?) {
@@ -299,6 +315,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         guard paused != controllers.paused else { return }
         controllers.paused = paused
         status.pausedForGame = gameName
+        // The island stays out of the way of games (it's still there when you're back)
+        DynamicIsland.shared.suspend(paused || Teleprompter.shared.isVisible)
+        if paused { Clothesline.shared.hide() }
+        updateCursorVisibility()
         if paused {
             keyboard.hide()
             if controlCenter.isVisible { controlCenter.hide() }
@@ -740,6 +760,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         }
         // Island open: buttons are shortcuts, except when the pointer is on it, where ✕ just clicks
         if DynamicIsland.shared.expanded, DynamicIsland.shared.openedByController, !keyboard.isVisible, !DynamicIsland.shared.pointerInside {
+            if button == .cross {
+                // Clicking somewhere else closes the island and clicks there
+                if down { DynamicIsland.shared.toggleExpanded() }
+                return false
+            }
             guard down else { return true }
             if DynamicIsland.shared.handle(button) { controllers.rumble(0.2); return true }
             return false

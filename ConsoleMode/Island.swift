@@ -280,7 +280,6 @@ final class DynamicIsland: NSObject, ObservableObject, CLLocationManagerDelegate
     /// Controller buttons while it's open
     func handle(_ button: PadButton) -> Bool {
         switch button {
-        case .cross: Output.shared.media(.play)
         case .l1, .left: Output.shared.media(.previous)
         case .r1, .right: Output.shared.media(.next)
         case .up: SystemControls.setVolume(SystemControls.volume + 6)
