@@ -92,7 +92,10 @@ final class DynamicIsland: NSObject, ObservableObject, CLLocationManagerDelegate
         return CGSize(width: 180, height: h)
     }
 
-    static let expandedSize = CGSize(width: 700, height: 262)
+    static let expandedSize = CGSize(width: 660, height: 268)      // the most it ever needs (window size)
+    /// The tray row (recents and shelf) only shows when there's something in it
+    var hasTray: Bool { !shelf.isEmpty || !ClipboardManager.shared.items.isEmpty }
+    var openSize: CGSize { CGSize(width: 660, height: notchSize.height + 8 + 168 + (hasTray ? 46 : 0)) }
 
     // MARK: Lifecycle
 
@@ -201,7 +204,7 @@ final class DynamicIsland: NSObject, ObservableObject, CLLocationManagerDelegate
     }
 
     var currentSize: CGSize {
-        if expanded || dropping { return dropping && !expanded ? CGSize(width: 520, height: notchSize.height + 110) : Self.expandedSize }
+        if expanded || dropping { return dropping && !expanded ? CGSize(width: 520, height: notchSize.height + 110) : openSize }
         return CGSize(width: collapsedWidth + (hovering ? 24 : 0), height: collapsedHeight + (hovering ? 6 : 0))
     }
 
@@ -285,7 +288,7 @@ final class DynamicIsland: NSObject, ObservableObject, CLLocationManagerDelegate
         case .up: SystemControls.setVolume(SystemControls.volume + 6)
         case .down: SystemControls.setVolume(SystemControls.volume - 6)
         case .square: timerEnd == nil ? startTimer(minutes: 5) : stopTimer()
-        case .triangle: cameraOn.toggle()
+        case .triangle: toggleExpanded(); Clothesline.shared.toggle()
         case .circle, .ps, .options: toggleExpanded()
         default: return false
         }
@@ -633,7 +636,11 @@ struct IslandView: View {
                 if island.dropping && !island.expanded {
                     dropTargets.padding(.top, n.height + 6).transition(.opacity)
                 } else if island.expanded {
-                    expandedContent.padding(.top, n.height + 2).transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+                    VStack(spacing: 0) {
+                        header.frame(height: n.height)
+                        expandedContent.padding(.top, 8)
+                    }
+                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
                 } else {
                     VStack(spacing: 0) {
                         collapsedContent.frame(height: n.height)
@@ -750,203 +757,222 @@ struct IslandView: View {
     // MARK: Open
 
     private var expandedContent: some View {
-        HStack(alignment: .top, spacing: 14) {
-            mediaColumn.frame(width: 210)
-            Divider().background(.white.opacity(0.15))
-            middleColumn.frame(maxWidth: .infinity)
-            Divider().background(.white.opacity(0.15))
-            rightColumn.frame(width: 196)
+        VStack(spacing: 12) {
+            HStack(alignment: .top, spacing: 16) {
+                nowPlayingCard.frame(maxWidth: .infinity)
+                controlsPanel.frame(width: 214)
+            }
+            if island.hasTray { trayRow }
         }
-        .padding(.horizontal, 18)
-        .padding(.bottom, 14)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 16)
     }
 
-    private var mediaColumn: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let np = island.shownMedia {
-                HStack(spacing: 10) {
-                    Group {
-                        if let art = np.art { Image(nsImage: art).resizable() }
-                        else {
-                            RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.15))
-                                .overlay(Image(systemName: np.art == nil && island.browserMedia != nil ? "play.rectangle.fill" : "music.note"))
-                        }
-                    }
-                    .frame(width: 50, height: 50).cornerRadius(8)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(np.title).font(.system(size: 13, weight: .semibold)).lineLimit(2)
-                        Text(np.artist).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
-                    }
+    /// Sits beside the notch, in the band the camera takes up: date and weather on the left, status on the right
+    private var header: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text(island.now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+                if let w = island.weather {
+                    Label("\(w.temp)°", systemImage: w.symbol).symbolRenderingMode(.multicolor)
+                        .help("High \(w.high)°, low \(w.low)°")
                 }
-                if let pos = np.position, let dur = np.duration, dur > 0 {
-                    let elapsed = min(dur, np.playing ? pos + max(0, island.now.timeIntervalSince(np.sampled)) : pos)
-                    VStack(spacing: 3) {
-                        GeometryReader { g in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(.white.opacity(0.2))
-                                Capsule().fill(island.glow == .clear ? .white : island.glow).frame(width: g.size.width * min(1, elapsed / dur))
-                            }
-                        }.frame(height: 4)
-                        HStack {
-                            Text(clock(elapsed)); Spacer(); Text("-" + clock(max(0, dur - elapsed)))
-                        }
-                        .font(.system(size: 10).monospacedDigit()).foregroundStyle(.white.opacity(0.55))
-                    }
-                }
-            } else {
-                Text("Nothing playing").font(.system(size: 13)).foregroundStyle(.white.opacity(0.5)).frame(height: 50)
+                Spacer(minLength: 0)
             }
-            HStack(spacing: 24) {
-                button("backward.fill") { Output.shared.media(.previous) }
-                button(island.shownMedia?.playing == true ? "pause.fill" : "play.fill", size: 20) { Output.shared.media(.play) }
-                button("forward.fill") { Output.shared.media(.next) }
+            .padding(.leading, 22)
+            Spacer(minLength: island.notchSize.width + 12)
+            HStack(spacing: 10) {
+                Spacer(minLength: 0)
+                if let end = island.timerEnd {
+                    Button { island.stopTimer() } label: {
+                        Label(timeLeft(end), systemImage: "timer").monospacedDigit().foregroundStyle(.orange)
+                    }.buttonStyle(.plain).help("Stop timer")
+                }
+                if let (lvl, ch) = island.controllerBattery() {
+                    Label("\(Int(lvl * 100))%", systemImage: ch ? "gamecontroller.fill" : "gamecontroller").help("Controller battery")
+                }
+                if let b = island.batteryPercent {
+                    Label("\(b)%", systemImage: island.charging ? "battery.100.bolt" : batterySymbol(b))
+                }
+                Button { island.showAppMenu() } label: { Image(systemName: "ellipsis.circle.fill").font(.system(size: 14)) }
+                    .buttonStyle(.plain).foregroundStyle(.white.opacity(0.7)).help("Console Mode")
+            }
+            .padding(.trailing, 22)
+        }
+        .font(.system(size: 12, weight: .semibold))
+        .labelStyle(TightLabel())
+        .foregroundStyle(.white.opacity(0.85))
+    }
+
+    private func batterySymbol(_ b: Int) -> String {
+        b > 85 ? "battery.100" : b > 60 ? "battery.75" : b > 35 ? "battery.50" : b > 15 ? "battery.25" : "battery.0"
+    }
+
+    private var nowPlayingCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Group {
+                    if let art = island.shownMedia?.art { Image(nsImage: art).resizable().scaledToFill() }
+                    else {
+                        LinearGradient(colors: [.white.opacity(0.18), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom)
+                            .overlay(Image(systemName: island.browserMedia != nil ? "play.rectangle.fill" : "music.note")
+                                .font(.system(size: 20)).foregroundStyle(.white.opacity(0.6)))
+                    }
+                }
+                .frame(width: 64, height: 64)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(island.shownMedia?.title ?? "Not Playing").font(.system(size: 14, weight: .semibold)).lineLimit(2)
+                    Text(island.shownMedia?.artist ?? "Play something in Music, Spotify or the browser")
+                        .font(.system(size: 11)).foregroundStyle(.white.opacity(0.55)).lineLimit(2)
+                }
+                Spacer(minLength: 0)
+            }
+            if let np = island.shownMedia, let pos = np.position, let dur = np.duration, dur > 0 {
+                let elapsed = min(dur, np.playing ? pos + max(0, island.now.timeIntervalSince(np.sampled)) : pos)
+                HStack(spacing: 8) {
+                    Text(clock(elapsed))
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(.white.opacity(0.18))
+                            Capsule().fill(.white.opacity(0.9)).frame(width: max(4, g.size.width * min(1, elapsed / dur)))
+                        }
+                    }.frame(height: 4)
+                    Text("-" + clock(max(0, dur - elapsed)))
+                }
+                .font(.system(size: 10, weight: .medium).monospacedDigit()).foregroundStyle(.white.opacity(0.5))
+            }
+            HStack(spacing: 34) {
+                mediaButton("backward.fill", 15) { Output.shared.media(.previous) }
+                mediaButton(island.shownMedia?.playing == true ? "pause.fill" : "play.fill", 22) { Output.shared.media(.play) }
+                mediaButton("forward.fill", 15) { Output.shared.media(.next) }
             }
             .frame(maxWidth: .infinity)
+            .opacity(island.shownMedia == nil ? 0.45 : 1)
         }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.white.opacity(0.07)))
     }
 
-    private var middleColumn: some View {
-        VStack(alignment: .leading, spacing: 7) {
+    /// Control Center, in the island: so Apple's Wi-Fi, sound and battery icons can leave the menu bar
+    private var controlsPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 0) {
+                toggle("wifi", on: island.wifiOn, help: "Wi-Fi") {
+                    SystemControls.toggleWiFi()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { island.objectWillChange.send() }
+                }
+                Spacer(minLength: 0)
+                toggle(sound.micMuted ? "mic.slash.fill" : "mic.fill", on: !sound.micMuted, alert: sound.micMuted, help: "Microphone") {
+                    SoundManager.shared.toggleMic()
+                }
+                Spacer(minLength: 0)
+                toggle("cup.and.saucer.fill", on: awake.isOn, help: "Keep Awake") {
+                    awake.isOn ? KeepAwake.shared.turnOff() : KeepAwake.shared.turnOn(minutes: nil)
+                }
+                Spacer(minLength: 0)
+                toggle("circle.lefthalf.filled", on: SystemControls.darkMode, help: "Dark Mode") { SystemControls.toggleDarkMode() }
+                Spacer(minLength: 0)
+                Menu {
+                    if island.timerEnd != nil { Button("Stop Timer") { island.stopTimer() }; Divider() }
+                    ForEach([1, 5, 10, 15, 25, 45, 60], id: \.self) { m in Button("\(m) min") { island.startTimer(minutes: m) } }
+                } label: { roundIcon("timer", on: island.timerEnd != nil, alert: false) }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Timer")
+            }
+            sliderRow
             HStack(spacing: 8) {
-                Text(island.now.formatted(.dateTime.weekday(.wide).month().day())).font(.system(size: 12, weight: .semibold))
-                Spacer()
-                if let w = island.weather {
-                    Label("\(w.temp)°", systemImage: w.symbol).font(.system(size: 12, weight: .semibold)).symbolRenderingMode(.multicolor)
-                    Text("\(w.high)° / \(w.low)°").font(.system(size: 10)).foregroundStyle(.white.opacity(0.55))
+                Button { Output.shared.media(.brightnessDown) } label: { Image(systemName: "sun.min.fill") }
+                    .buttonStyle(IslandPill()).help("Dimmer")
+                Button { Output.shared.media(.brightnessUp) } label: { Image(systemName: "sun.max.fill") }
+                    .buttonStyle(IslandPill()).help("Brighter")
+                Spacer(minLength: 0)
+                if let p = island.progress() {
+                    ProgressRing(value: p.value); Text(p.label).lineLimit(1).font(.system(size: 11)).foregroundStyle(.white.opacity(0.7))
+                } else if let d = island.downloading {
+                    ProgressRing(value: nil); Text(d).lineLimit(1).truncationMode(.middle).font(.system(size: 11)).foregroundStyle(.white.opacity(0.7))
                 }
             }
-            if island.events.isEmpty {
-                Text("No more events today").font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
-            }
-            ForEach(island.events) { e in
-                HStack(spacing: 6) {
+            if let e = island.events.first {
+                HStack(spacing: 7) {
                     Capsule().fill(Color(nsColor: e.color)).frame(width: 3, height: 14)
                     Text(e.title).font(.system(size: 11, weight: .medium)).lineLimit(1)
-                    Spacer()
+                    Spacer(minLength: 4)
                     if let url = e.join, e.start.timeIntervalSinceNow < 15 * 60 {
                         Button("Join") { NSWorkspace.shared.open(url) }.buttonStyle(IslandPill(tint: .green))
                     } else {
-                        Text(e.start, style: .time).font(.system(size: 10)).foregroundStyle(.white.opacity(0.6))
+                        Text(e.start, style: .time).font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.55))
                     }
                 }
             }
-            HStack(spacing: 6) {
-                Image(systemName: "timer").foregroundStyle(.orange)
-                if let end = island.timerEnd {
-                    Text(timeLeft(end)).monospacedDigit().font(.system(size: 12, weight: .semibold))
-                    Spacer()
-                    Button("Stop") { island.stopTimer() }.buttonStyle(IslandPill())
-                } else {
-                    ForEach([1, 5, 10, 25], id: \.self) { m in Button("\(m)m") { island.startTimer(minutes: m) }.buttonStyle(IslandPill()) }
-                }
-            }
-            // Recents: the latest screenshots and copies, ready to drag out
-            if !clipboard.items.isEmpty {
-                HStack(spacing: 6) {
-                    ForEach(clipboard.items.prefix(5)) { item in IslandRecentTile(item: item) }
-                    Button { island.toggleExpanded(); Clothesline.shared.toggle() } label: { Image(systemName: "ellipsis") }
-                        .buttonStyle(IslandPill()).help("All recents")
-                    Button { island.toggleExpanded(); Clothesline.shared.toggle(.desktop) } label: { Image(systemName: "menubar.dock.rectangle") }
-                        .buttonStyle(IslandPill()).help("Desktop files")
-                }
-            }
-            if !island.shelf.isEmpty { shelfRow }
         }
     }
 
-    private var shelfRow: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "tray.full.fill").foregroundStyle(.teal)
+    private var sliderRow: some View {
+        HStack(spacing: 8) {
+            Menu {
+                ForEach(sound.outputs) { d in
+                    Button { sound.setDefaultOutput(d.id) } label: {
+                        if d.id == sound.defaultOutput { Label(d.name, systemImage: "checkmark") } else { Text(d.name) }
+                    }
+                }
+            } label: {
+                Image(systemName: island.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .font(.system(size: 11, weight: .semibold)).frame(width: 18)
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Sound output")
+            Slider(value: SwiftUI.Binding(get: { Double(island.volume) / 100 },
+                                          set: { SystemControls.setVolume(Int($0 * 100)); island.objectWillChange.send() }))
+                .controlSize(.mini)
+                .tint(.white)
+        }
+    }
+
+    /// Recent screenshots and copies, then anything on the shelf: drag any of them out
+    private var trayRow: some View {
+        HStack(spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(island.shelf, id: \.self) { u in
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: u.path)).resizable().frame(width: 22, height: 22)
+                        Image(nsImage: NSWorkspace.shared.icon(forFile: u.path)).resizable().scaledToFit()
+                            .padding(4)
+                            .frame(width: 48, height: 34)
+                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.teal.opacity(0.25)))
                             .help(u.lastPathComponent)
                             .onDrag { NSItemProvider(contentsOf: u) ?? NSItemProvider() }
                             .contextMenu {
                                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([u]) }
-                                Button("Remove") { island.removeFromShelf(u) }
+                                Button("Remove from Shelf") { island.removeFromShelf(u) }
+                                Button("Clear Shelf") { island.shelf.removeAll() }
                             }
                     }
+                    ForEach(clipboard.items.prefix(10)) { item in IslandRecentTile(item: item) }
                 }
             }
-            Button { island.shelf.removeAll() } label: { Image(systemName: "xmark") }.buttonStyle(IslandPill()).help("Clear shelf")
+            Button { island.toggleExpanded(); Clothesline.shared.toggle() } label: { Label("Recents", systemImage: "clock.arrow.circlepath") }
+                .buttonStyle(IslandPill()).labelStyle(TightLabel())
+            Button { island.toggleExpanded(); Clothesline.shared.toggle(.desktop) } label: { Label("Desktop", systemImage: "menubar.dock.rectangle") }
+                .buttonStyle(IslandPill()).labelStyle(TightLabel())
         }
+        .frame(height: 34)
     }
 
-    /// Control Center, in the island: so Apple's Wi-Fi, sound and battery icons can leave the menu bar
-    private var rightColumn: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            if island.cameraOn {
-                CameraPreview().frame(width: 190, height: 110).clipShape(RoundedRectangle(cornerRadius: 12))
-            }
-            HStack(spacing: 6) {
-                toggle("wifi", on: island.wifiOn, tint: island.wifiOn ? .white : .white.opacity(0.5)) {
-                    SystemControls.toggleWiFi()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { island.objectWillChange.send() }
-                }.help("Wi-Fi")
-                toggle(sound.micMuted ? "mic.slash.fill" : "mic.fill", on: !sound.micMuted, tint: sound.micMuted ? .red : .white) {
-                    SoundManager.shared.toggleMic()
-                }.help("Microphone")
-                toggle("cup.and.saucer.fill", on: awake.isOn) {
-                    awake.isOn ? KeepAwake.shared.turnOff() : KeepAwake.shared.turnOn(minutes: nil)
-                }.help("Keep Awake")
-                toggle("circle.lefthalf.filled", on: SystemControls.darkMode) { SystemControls.toggleDarkMode() }.help("Dark Mode")
-                toggle(island.cameraOn ? "video.slash.fill" : "video.fill", on: island.cameraOn) { island.cameraOn.toggle() }.help("Camera mirror")
-            }
-            if !island.cameraOn {
-                // Volume, with the output picker
-                HStack(spacing: 6) {
-                    Menu {
-                        ForEach(sound.outputs) { d in
-                            Button { sound.setDefaultOutput(d.id) } label: {
-                                if d.id == sound.defaultOutput { Label(d.name, systemImage: "checkmark") } else { Text(d.name) }
-                            }
-                        }
-                    } label: { Image(systemName: "speaker.wave.2.fill").font(.system(size: 11)) }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Sound output")
-                    Slider(value: SwiftUI.Binding(get: { Double(island.volume) / 100 },
-                                                  set: { SystemControls.setVolume(Int($0 * 100)); island.objectWillChange.send() }))
-                        .controlSize(.mini)
-                        .tint(.white)
-                }
-                HStack(spacing: 8) {
-                    Image(systemName: "sun.max.fill").font(.system(size: 11))
-                    Button { Output.shared.media(.brightnessDown) } label: { Image(systemName: "minus") }.buttonStyle(IslandPill())
-                    Button { Output.shared.media(.brightnessUp) } label: { Image(systemName: "plus") }.buttonStyle(IslandPill())
-                    Spacer()
-                    if let b = island.batteryPercent {
-                        Label("\(b)%", systemImage: island.charging ? "battery.100.bolt" : "battery.75").font(.system(size: 11))
-                    }
-                }
-                HStack(spacing: 6) {
-                    if let (lvl, ch) = island.controllerBattery() {
-                        Label("\(Int(lvl * 100))%", systemImage: ch ? "gamecontroller.fill" : "gamecontroller").font(.system(size: 11))
-                    }
-                    if let p = island.progress() {
-                        ProgressRing(value: p.value); Text(p.label).lineLimit(1).font(.system(size: 11))
-                    } else if let d = island.downloading {
-                        Label(d, systemImage: "arrow.down.circle").lineLimit(1).font(.system(size: 11))
-                    }
-                }
-                .foregroundStyle(.white.opacity(0.75))
-                Button { island.showAppMenu() } label: { Label("Console Mode", systemImage: "gamecontroller.fill") }
-                    .buttonStyle(IslandPill()).help("Console Mode menu")
-            }
-        }
+    private func roundIcon(_ icon: String, on: Bool, alert: Bool) -> some View {
+        Image(systemName: icon).font(.system(size: 13, weight: .semibold))
+            .frame(width: 34, height: 34)
+            .background(Circle().fill(alert ? Color.red.opacity(0.85) : on ? Color.white.opacity(0.92) : Color.white.opacity(0.12)))
+            .foregroundStyle(alert ? Color.white : on ? Color.black : Color.white)
+            .contentShape(Circle())
     }
 
-    private func toggle(_ icon: String, on: Bool, tint: Color = .white, _ action: @escaping () -> Void) -> some View {
+    private func toggle(_ icon: String, on: Bool, alert: Bool = false, help: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { roundIcon(icon, on: on, alert: alert) }
+            .buttonStyle(PressScale()).help(help)
+    }
+
+    private func mediaButton(_ icon: String, _ size: CGFloat, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 12, weight: .semibold))
-                .frame(width: 30, height: 30)
-                .background(Circle().fill(on ? Color.white.opacity(0.25) : Color.white.opacity(0.1)))
-                .foregroundStyle(tint)
-        }.buttonStyle(.plain)
-    }
-
-    private func button(_ icon: String, size: CGFloat = 15, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: icon).font(.system(size: size, weight: .semibold)) }.buttonStyle(.plain)
+            Image(systemName: icon).font(.system(size: size, weight: .semibold)).frame(width: 34, height: 30).contentShape(Rectangle())
+        }.buttonStyle(PressScale())
     }
 
     private func timeLeft(_ end: Date) -> String {
@@ -967,15 +993,15 @@ struct IslandRecentTile: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.12))
+            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.12))
             if let thumb { Image(nsImage: thumb).resizable().scaledToFill() }
             else {
                 Image(systemName: item.link != nil ? "link" : item.kind == .text ? "text.alignleft" : "doc")
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.75))
             }
         }
-        .frame(width: 34, height: 26)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .frame(width: 48, height: 34)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .help(item.preview)
         .onDrag {
             if let u = Clothesline.shared.fileURL(item), let p = NSItemProvider(contentsOf: u) { return p }
@@ -1031,13 +1057,30 @@ struct ProgressRing: View {
     }
 }
 
+/// Icon and text close together
+struct TightLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) { configuration.icon; configuration.title }
+    }
+}
+
+/// Buttons shrink a touch while pressed
+struct PressScale: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.9 : 1)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+    }
+}
+
 struct IslandPill: ButtonStyle {
     var tint: Color = .white
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 11, weight: .semibold))
-            .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(Capsule().fill(tint.opacity(configuration.isPressed ? 0.45 : 0.22)))
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(Capsule().fill(tint.opacity(configuration.isPressed ? 0.4 : 0.16)))
+            .contentShape(Capsule())
     }
 }
 
