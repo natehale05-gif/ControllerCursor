@@ -931,24 +931,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
     private func rebuildMenu() {
         guard statusItem != nil else { return }
         let menu = NSMenu()
-        var line = status.controllerName
-        if let b = status.battery { line += " — \(Int(b * 100))%" + (status.charging ? " ⚡︎" : "") }
-        let info = NSMenuItem(title: line, action: nil, keyEquivalent: "")
-        info.isEnabled = false
-        menu.addItem(info)
+
+        // What's connected, at a glance
+        if status.connected {
+            var line = status.controllerName
+            if let b = status.battery { line += " · \(Int(b * 100))%" + (status.charging ? " charging" : "") }
+            let info = item(line, nil, symbol: "gamecontroller.fill")
+            info.isEnabled = false
+            menu.addItem(info)
+        } else {
+            menu.addItem(item("Connect a Controller…", #selector(openBluetooth), symbol: "gamecontroller"))
+        }
         if let game = status.pausedForGame {
-            let paused = NSMenuItem(title: "Paused while \(game) is open", action: nil, keyEquivalent: "")
+            let paused = item("Paused while \(game) is open", nil, symbol: "pause.circle")
             paused.isEnabled = false
             menu.addItem(paused)
         }
         if !status.hasAccessibility {
-            menu.addItem(item("⚠︎ Needs Accessibility Permission…", #selector(openAccessibility)))
+            menu.addItem(item("Allow Accessibility…", #selector(openAccessibility), symbol: "exclamationmark.triangle.fill"))
         }
         if status.controllerKeysRunning {
-            menu.addItem(item("⚠︎ Quit ControllerKeys (it's still running)", #selector(quitControllerKeys)))
+            menu.addItem(item("Quit ControllerKeys", #selector(quitControllerKeys), symbol: "exclamationmark.triangle.fill"))
         }
         menu.addItem(.separator())
-        let enabled = item("Use Controller", #selector(toggleEnabled))
+
+        // Controller
+        let enabled = item("Use Controller", #selector(toggleEnabled), symbol: "dpad.fill")
         enabled.state = settings.data.enabled ? .on : .off
         menu.addItem(enabled)
         let profMenu = NSMenu()
@@ -959,28 +967,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
             pi.state = prof.id == settings.data.activeProfileID ? .on : .off
             profMenu.addItem(pi)
         }
-        let profItem = NSMenuItem(title: "Profile: \(settings.activeProfile.name)", action: nil, keyEquivalent: "")
+        let profItem = item("Buttons: \(settings.activeProfile.name)", nil, symbol: "circle.grid.cross")
         profItem.submenu = profMenu
         menu.addItem(profItem)
-        menu.addItem(item("Show Keyboard", #selector(menuKeyboard)))
+        menu.addItem(item("Keyboard", #selector(menuKeyboard), symbol: "keyboard"))
         menu.addItem(.separator())
-        // Tools, grouped so the menu stays short
-        let toolsItem = NSMenuItem(title: "Tools", action: nil, keyEquivalent: "")
-        let tools = NSMenu()
-        tools.addItem(item("Clipboard History        ⌃⌘V", #selector(menuClipboard)))
-        tools.addItem(item("Window Switcher          ⌥⇥", #selector(menuSwitcher)))
-        tools.addItem(item(Teleprompter.shared.isVisible ? "Close Teleprompter" : "Teleprompter            ⌃⌥⌘P", #selector(menuPrompter)))
-        tools.addItem(item("Dynamic Island", #selector(menuIsland)))
-        tools.addItem(item("Recents                  ⌃⌥T", #selector(menuClothesline)))
-        tools.addItem(item("Studio (record iPhone / iPad)", #selector(menuStudio)))
-        if settings.data.tools.menuBarHider { tools.addItem(item("Show Hidden Menu Bar Icons", #selector(menuRevealIcons))) }
-        toolsItem.submenu = tools
-        menu.addItem(toolsItem)
 
+        // Tools, with their real shortcuts shown the macOS way
+        menu.addItem(item("Recents", #selector(menuClothesline), symbol: "clock.arrow.circlepath", key: "t", mods: [.control, .option]))
+        menu.addItem(item("Clipboard History", #selector(menuClipboard), symbol: "doc.on.clipboard", key: "v", mods: [.control, .command]))
+        menu.addItem(item("Window Switcher", #selector(menuSwitcher), symbol: "rectangle.on.rectangle", key: "\t", mods: [.option]))
+        menu.addItem(item(Teleprompter.shared.isVisible ? "Close Teleprompter" : "Teleprompter", #selector(menuPrompter),
+                          symbol: "text.viewfinder", key: "p", mods: [.control, .option, .command]))
+        menu.addItem(item("Studio", #selector(menuStudio), symbol: "video.badge.waveform"))
+        if settings.data.tools.menuBarHider {
+            menu.addItem(item("Show Hidden Icons", #selector(menuRevealIcons), symbol: "menubar.rectangle"))
+        }
+        menu.addItem(.separator())
+
+        // Sound and staying awake
         let sound = SoundManager.shared
-        let soundItem = NSMenuItem(title: sound.micMuted ? "Sound (mic off)" : "Sound", action: nil, keyEquivalent: "")
         let soundMenu = NSMenu()
-        soundMenu.addItem(item(sound.micMuted ? "Unmute Microphone    ⌃⌥⌘M" : "Mute Microphone    ⌃⌥⌘M", #selector(toggleMicFromMenu)))
+        soundMenu.addItem(item(sound.micMuted ? "Unmute Microphone" : "Mute Microphone", #selector(toggleMicFromMenu),
+                               symbol: sound.micMuted ? "mic.fill" : "mic.slash.fill", key: "m", mods: [.control, .option, .command]))
         soundMenu.addItem(.separator())
         soundMenu.addItem(menuHeader("Output"))
         for d in sound.outputs {
@@ -996,11 +1005,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
             i.state = d.id == sound.defaultInput ? .on : .off
             soundMenu.addItem(i)
         }
+        let soundItem = item(sound.micMuted ? "Sound · Mic Off" : "Sound", nil, symbol: sound.micMuted ? "mic.slash.fill" : "speaker.wave.2.fill")
         soundItem.submenu = soundMenu
         menu.addItem(soundItem)
 
         let awake = KeepAwake.shared
-        let awakeItem = NSMenuItem(title: awake.isOn ? "Keep Awake (on)" : "Keep Awake", action: nil, keyEquivalent: "")
         let awakeMenu = NSMenu()
         for (title, tag) in [("Off", 0), ("30 Minutes", 30), ("1 Hour", 60), ("2 Hours", 120), ("Until I Turn It Off", -1)] {
             let i = item(title, #selector(menuKeepAwake(_:)))
@@ -1008,14 +1017,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
             i.state = (tag == 0 && !awake.isOn) || (tag == -1 && awake.forever) ? .on : .off
             awakeMenu.addItem(i)
         }
+        let awakeItem = item(awake.isOn ? "Keep Awake · On" : "Keep Awake", nil, symbol: "cup.and.saucer.fill")
         awakeItem.submenu = awakeMenu
         menu.addItem(awakeItem)
         menu.addItem(.separator())
-        menu.addItem(item("Check for Updates…", #selector(checkUpdates)))
-        menu.addItem(item("Settings…", #selector(openSettings), key: ","))
-        menu.addItem(item("Quit Console Mode", #selector(quit), key: "q"))
+
+        menu.addItem(item("Settings…", #selector(openSettings), symbol: "gearshape", key: ","))
+        menu.addItem(item("Check for Updates…", #selector(checkUpdates), symbol: "arrow.down.circle"))
+        menu.addItem(item("Quit Console Mode", #selector(quit), symbol: "power", key: "q"))
         statusItem.menu = menu
         statusItem.button?.appearsDisabled = !settings.data.enabled
+    }
+
+    @objc private func openBluetooth() {
+        if let u = URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings") { NSWorkspace.shared.open(u) }
+    }
+
+    private func item(_ title: String, _ action: Selector?, symbol: String? = nil, key: String = "",
+                      mods: NSEvent.ModifierFlags = [.command]) -> NSMenuItem {
+        let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        i.target = self
+        if !key.isEmpty { i.keyEquivalentModifierMask = mods }
+        if let symbol { i.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+        return i
     }
 
     private func menuHeader(_ title: String) -> NSMenuItem {
@@ -1025,11 +1049,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         return i
     }
 
-    private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
-        let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
-        i.target = self
-        return i
-    }
 
     @objc private func toggleEnabled() { settings.data.enabled.toggle() }
     @objc private func pickProfile(_ sender: NSMenuItem) {
