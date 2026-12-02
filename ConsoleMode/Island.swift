@@ -58,6 +58,10 @@ final class DynamicIsland: NSObject, ObservableObject, CLLocationManagerDelegate
 
     /// Hooks into the rest of Console Mode
     var openClipboard: () -> Void = {}
+    var showAppMenu: () -> Void = {}
+    func revealMenuBar() { toggleExpanded(); MenuBarHider.shared.reveal() }
+    var wifiOn: Bool { SystemControls.wifiOn ?? false }
+    var volume: Int { SystemControls.volume }
     var controllerBattery: () -> (Float, Bool)? = { nil }
     var progress: () -> (label: String, value: Double?)? = { nil }
 
@@ -89,7 +93,7 @@ final class DynamicIsland: NSObject, ObservableObject, CLLocationManagerDelegate
         return CGSize(width: 180, height: h)
     }
 
-    static let expandedSize = CGSize(width: 640, height: 250)
+    static let expandedSize = CGSize(width: 700, height: 262)
 
     // MARK: Lifecycle
 
@@ -742,7 +746,7 @@ struct IslandView: View {
             Divider().background(.white.opacity(0.15))
             middleColumn.frame(maxWidth: .infinity)
             Divider().background(.white.opacity(0.15))
-            rightColumn.frame(width: island.cameraOn ? 150 : 160)
+            rightColumn.frame(width: 196)
         }
         .padding(.horizontal, 18)
         .padding(.bottom, 14)
@@ -862,12 +866,17 @@ struct IslandView: View {
         }
     }
 
+    /// Control Center, in the island: so Apple's Wi-Fi, sound and battery icons can leave the menu bar
     private var rightColumn: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 7) {
             if island.cameraOn {
-                CameraPreview().frame(width: 150, height: 112).clipShape(RoundedRectangle(cornerRadius: 12))
+                CameraPreview().frame(width: 190, height: 110).clipShape(RoundedRectangle(cornerRadius: 12))
             }
             HStack(spacing: 6) {
+                toggle("wifi", on: island.wifiOn, tint: island.wifiOn ? .white : .white.opacity(0.5)) {
+                    SystemControls.toggleWiFi()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { island.objectWillChange.send() }
+                }.help("Wi-Fi")
                 toggle(sound.micMuted ? "mic.slash.fill" : "mic.fill", on: !sound.micMuted, tint: sound.micMuted ? .red : .white) {
                     SoundManager.shared.toggleMic()
                 }.help("Microphone")
@@ -878,25 +887,50 @@ struct IslandView: View {
                 toggle(island.cameraOn ? "video.slash.fill" : "video.fill", on: island.cameraOn) { island.cameraOn.toggle() }.help("Camera mirror")
             }
             if !island.cameraOn {
-                VStack(alignment: .leading, spacing: 5) {
+                // Volume, with the output picker
+                HStack(spacing: 6) {
+                    Menu {
+                        ForEach(sound.outputs) { d in
+                            Button { sound.setDefaultOutput(d.id) } label: {
+                                if d.id == sound.defaultOutput { Label(d.name, systemImage: "checkmark") } else { Text(d.name) }
+                            }
+                        }
+                    } label: { Image(systemName: "speaker.wave.2.fill").font(.system(size: 11)) }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Sound output")
+                    Slider(value: SwiftUI.Binding(get: { Double(island.volume) / 100 },
+                                                  set: { SystemControls.setVolume(Int($0 * 100)); island.objectWillChange.send() }))
+                        .controlSize(.mini)
+                        .tint(.white)
+                }
+                HStack(spacing: 8) {
+                    Image(systemName: "sun.max.fill").font(.system(size: 11))
+                    Button { Output.shared.media(.brightnessDown) } label: { Image(systemName: "minus") }.buttonStyle(IslandPill())
+                    Button { Output.shared.media(.brightnessUp) } label: { Image(systemName: "plus") }.buttonStyle(IslandPill())
+                    Spacer()
                     if let b = island.batteryPercent {
-                        Label("Mac \(b)%", systemImage: island.charging ? "battery.100.bolt" : "battery.75")
-                    }
-                    if let (lvl, ch) = island.controllerBattery() {
-                        Label("Controller \(Int(lvl * 100))%", systemImage: ch ? "gamecontroller.fill" : "gamecontroller")
-                    }
-                    if let p = island.progress() {
-                        HStack(spacing: 6) { ProgressRing(value: p.value); Text(p.label).lineLimit(1) }
-                    } else if let d = island.downloading {
-                        Label(d, systemImage: "arrow.down.circle").lineLimit(1)
-                    } else if let last = island.lastDownload {
-                        Button { NSWorkspace.shared.activateFileViewerSelecting([last]) } label: {
-                            Label(last.lastPathComponent, systemImage: "arrow.down.circle.fill").lineLimit(1)
-                        }.buttonStyle(.plain)
+                        Label("\(b)%", systemImage: island.charging ? "battery.100.bolt" : "battery.75").font(.system(size: 11))
                     }
                 }
-                .font(.system(size: 11))
+                HStack(spacing: 6) {
+                    if let (lvl, ch) = island.controllerBattery() {
+                        Label("\(Int(lvl * 100))%", systemImage: ch ? "gamecontroller.fill" : "gamecontroller").font(.system(size: 11))
+                    }
+                    if let p = island.progress() {
+                        ProgressRing(value: p.value); Text(p.label).lineLimit(1).font(.system(size: 11))
+                    } else if let d = island.downloading {
+                        Label(d, systemImage: "arrow.down.circle").lineLimit(1).font(.system(size: 11))
+                    }
+                }
                 .foregroundStyle(.white.opacity(0.75))
+                // The rest of what used to live in the menu bar
+                HStack(spacing: 6) {
+                    Button { island.revealMenuBar() } label: { Label("Icons", systemImage: "menubar.rectangle") }
+                        .buttonStyle(IslandPill()).help("Show the hidden menu bar icons")
+                    Button { island.toggleExpanded(); Clothesline.shared.toggle() } label: { Label("Line", systemImage: "photo.on.rectangle.angled") }
+                        .buttonStyle(IslandPill()).help("Screenshots and clipboard on the line")
+                    Button { island.showAppMenu() } label: { Image(systemName: "gamecontroller.fill") }
+                        .buttonStyle(IslandPill()).help("Console Mode menu")
+                }
             }
         }
     }

@@ -1,9 +1,10 @@
 import AppKit
 import Carbon
 import SwiftUI
+import Vision
 
 struct ClipItem: Codable, Identifiable, Equatable {
-    enum Kind: String, Codable { case text, image, files }
+    enum Kind: String, Codable { case text, image, files, capture }
     var id = UUID()
     var kind: Kind
     var text: String?
@@ -12,11 +13,26 @@ struct ClipItem: Codable, Identifiable, Equatable {
     var date = Date()
     var pinned = false
     var app: String?
+    /// Words read from an image or screenshot, for search
+    var ocr: String?
+
+    var captureURL: URL? { kind == .capture ? files?.first.map { URL(fileURLWithPath: $0) } : nil }
+    var isRecording: Bool { captureURL.map { ["mov", "mp4"].contains($0.pathExtension.lowercased()) } ?? false }
+    /// A copied web address
+    var link: URL? {
+        guard kind == .text, let t = text?.trimmingCharacters(in: .whitespacesAndNewlines), !t.contains(" "), !t.contains("\n"),
+              let u = URL(string: t), let scheme = u.scheme, ["http", "https"].contains(scheme), u.host != nil else { return nil }
+        return u
+    }
+    func matches(_ q: String) -> Bool {
+        preview.localizedCaseInsensitiveContains(q) || (ocr ?? "").localizedCaseInsensitiveContains(q) || (app ?? "").localizedCaseInsensitiveContains(q)
+    }
 
     var preview: String {
         switch kind {
         case .text: return (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         case .image: return "Image"
+        case .capture: return captureURL?.lastPathComponent ?? "Screenshot"
         case .files:
             let names = (files ?? []).map { ($0 as NSString).lastPathComponent }
             return names.count == 1 ? names[0] : "\(names.count) files: " + names.prefix(3).joined(separator: ", ")
@@ -80,16 +96,50 @@ final class ClipboardManager: ObservableObject {
         } else if let raw = pb.data(forType: .png) ?? pb.data(forType: .tiff) {
             // Encoding a big image takes a moment; do it in the background, then add it
             let name = UUID().uuidString + ".png"
+            let wantsText = true
             DispatchQueue.global(qos: .utility).async { [weak self] in
                 let png: Data?
                 if raw.starts(with: [0x89, 0x50, 0x4E, 0x47]) { png = raw }
                 else { png = NSBitmapImageRep(data: raw)?.representation(using: .png, properties: [:]) }
                 guard let png, (try? png.write(to: Self.folder.appendingPathComponent(name))) != nil else { return }
-                DispatchQueue.main.async { self?.add(ClipItem(kind: .image, imageFile: name, app: app)) }
+                DispatchQueue.main.async {
+                    let item = ClipItem(kind: .image, imageFile: name, app: app)
+                    self?.add(item)
+                    if wantsText { self?.readText(item.id, from: Self.folder.appendingPathComponent(name)) }
+                }
             }
         }
         guard let item else { return }
         add(item)
+    }
+
+    /// A new screenshot or recording hangs on the clothesline (and shows up in clipboard history)
+    func addCapture(_ url: URL) {
+        guard tools.clotheslineCaptures else { return }
+        let item = ClipItem(kind: .capture, files: [url.path], app: "Screenshot")
+        add(item)
+        if !item.isRecording { readText(item.id, from: url) }
+        onNewCapture?()
+    }
+    var onNewCapture: (() -> Void)?
+
+    /// Reads the words in an image on this Mac (Vision), so search finds them
+    private func readText(_ id: UUID, from url: URL) {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return }
+            let req = VNRecognizeTextRequest()
+            req.recognitionLevel = .accurate
+            req.usesLanguageCorrection = true
+            try? VNImageRequestHandler(cgImage: img).perform([req])
+            let text = (req.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+            guard !text.isEmpty else { return }
+            DispatchQueue.main.async {
+                guard let self, let i = self.items.firstIndex(where: { $0.id == id }) else { return }
+                self.items[i].ocr = text
+                self.save()
+            }
+        }
     }
 
     private func add(_ item: ClipItem) {
@@ -154,7 +204,7 @@ final class ClipboardManager: ObservableObject {
         switch item.kind {
         case .text: pb.setString(item.text ?? "", forType: .string)
         case .image: if let img = image(item) { pb.writeObjects([img]) }
-        case .files: pb.writeObjects((item.files ?? []).map { URL(fileURLWithPath: $0) as NSURL })
+        case .files, .capture: pb.writeObjects((item.files ?? []).map { URL(fileURLWithPath: $0) as NSURL })
         }
         if plain, let s = item.text { pb.clearContents(); pb.setString(s, forType: .string) }
         markOwnChange()
@@ -257,7 +307,7 @@ final class ClipboardPanel: NSObject, ObservableObject, NSWindowDelegate {
         let all = ClipboardManager.shared.items
         let pinnedFirst = all.filter(\.pinned) + all.filter { !$0.pinned }
         guard !query.isEmpty else { return pinnedFirst }
-        return pinnedFirst.filter { $0.preview.localizedCaseInsensitiveContains(query) || ($0.app ?? "").localizedCaseInsensitiveContains(query) }
+        return pinnedFirst.filter { $0.matches(query) }
     }
 
     func toggle() { isVisible ? close() : show() }
@@ -404,6 +454,10 @@ struct ClipboardView: View {
                         Image(nsImage: img).resizable().scaledToFill().frame(width: 44, height: 32).clipped().cornerRadius(4)
                     }
                 case .files: Image(systemName: "doc.on.doc").frame(width: 44)
+                case .capture:
+                    if let u = item.captureURL, !item.isRecording, let img = NSImage(contentsOf: u) {
+                        Image(nsImage: img).resizable().scaledToFill().frame(width: 44, height: 32).clipped().cornerRadius(4)
+                    } else { Image(systemName: "record.circle").frame(width: 44) }
                 case .text: Image(systemName: "text.alignleft").frame(width: 44)
                 }
             }

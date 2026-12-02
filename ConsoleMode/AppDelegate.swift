@@ -162,6 +162,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         out.crossAnyEdge = d.crossAnyEdge
         controllers.applyTriggers()
         controllers.applyGyro()
+        if startedTools {
+            applyScreenshotThumbnail()
+            MenuBarHider.shared.start()
+            // The Console Mode icon can live in the island instead (only when the island is on)
+            statusItem?.isVisible = !(d.tools.hideConsoleModeIcon && d.tools.islandEnabled && DynamicIsland.shared.screen != nil)
+            WallpaperManager.shared.settingsChanged()
+        }
         if switcherHotKey != nil || d.tools.windowSwitcher { updateSwitcherHotKey() }
         if d.tools.islandEnabled != islandWasOn || d.tools.islandAllScreens != islandAllWas {
             islandWasOn = d.tools.islandEnabled
@@ -352,7 +359,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
 
     // MARK: Tools
 
+    private var startedTools = false
+
     private func startTools() {
+        defer { startedTools = true; settingsChanged() }
         let clip = ClipboardManager.shared
         clip.onNewImage = { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { Optimizer.shared.optimizeClipboard() } }
         Optimizer.shared.report = { [weak self] title, detail in
@@ -366,6 +376,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         SystemMonitor.shared.start()
         DynamicIsland.shared.onPointerChange = { [weak self] in self?.updateCursorVisibility() }
         DynamicIsland.shared.openClipboard = { [weak self] in self?.runTool(.clipboardHistory) }
+        DynamicIsland.shared.showAppMenu = { [weak self] in self?.showMenuAtIsland() }
+        // Screenshots hang on the line; the island steps aside while it's down
+        Optimizer.shared.onCapture = { ClipboardManager.shared.addCapture($0) }
+        ClipboardManager.shared.onNewCapture = { Clothesline.shared.newCapture() }
+        Clothesline.shared.onVisibilityChange = { DynamicIsland.shared.suspend($0) }
+        HotKeys.shared.register(key: kVK_ANSI_T, option: true, control: true) { Clothesline.shared.toggle() }
+        HotKeys.shared.register(key: kVK_ANSI_F, option: true, control: true) { Clothesline.shared.show(search: true) }
+        HotKeys.shared.register(key: kVK_RightArrow, command: true, option: true, control: true) { WallpaperManager.shared.next(on: NSScreen.withPointer) }
+        HotKeys.shared.register(key: kVK_LeftArrow, command: true, option: true, control: true) { WallpaperManager.shared.previous(on: NSScreen.withPointer) }
+        MenuBarHider.shared.start()
+        WallpaperManager.shared.start()
+        applyScreenshotThumbnail()
         DynamicIsland.shared.controllerBattery = { [weak self] in
             guard let self, let b = self.controllers.batteryLevel else { return nil }
             return (b, self.controllers.charging)
@@ -421,6 +443,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         case .windowSwitcher: switcher.isVisible ? switcher.close() : switcher.show()
         case .micMute: SoundManager.shared.toggleMic()
         case .teleprompter: Teleprompter.shared.toggle()
+        case .clothesline: Clothesline.shared.toggle()
+        case .nextWallpaper: WallpaperManager.shared.next(on: NSScreen.withPointer)
         case .dynamicIsland:
             if DynamicIsland.shared.screen == nil {
                 toast.show("No notch on this Mac. Turn on “Show on displays without a notch” in Dynamic Island settings", symbol: "capsule", on: NSScreen.withPointer)
@@ -450,6 +474,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
     }
 
     @objc private func toggleMicFromMenu() { SoundManager.shared.toggleMic() }
+    @objc private func menuRevealIcons() { MenuBarHider.shared.reveal() }
+    @objc private func menuClothesline() { Clothesline.shared.toggle() }
+
+    /// The Console Mode menu, opened from the island (for when its menu bar icon is hidden)
+    private func showMenuAtIsland() {
+        DynamicIsland.shared.toggleExpanded()
+        refreshMenu()
+        guard let menu = statusItem.menu, let s = DynamicIsland.shared.screen else { return }
+        menu.popUp(positioning: nil, at: NSPoint(x: s.frame.midX - 100, y: s.frame.maxY - DynamicIsland.shared.notchSize.height - 4), in: nil)
+    }
+
+    private var thumbnailApplied: Bool?
+
+    /// Optionally hide macOS's floating screenshot thumbnail, so screenshots go straight to the line
+    private func applyScreenshotThumbnail() {
+        let hide = settings.data.tools.hideScreenshotThumbnail
+        guard hide != thumbnailApplied else { return }
+        thumbnailApplied = hide
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
+        p.arguments = ["write", "com.apple.screencapture", "show-thumbnail", "-bool", hide ? "false" : "true"]
+        try? p.run()
+    }
     @objc private func menuClipboard() { runTool(.clipboardHistory) }
     @objc private func menuSwitcher() { runTool(.windowSwitcher) }
     @objc private func menuPrompter() { runTool(.teleprompter) }
@@ -614,12 +661,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
 
     /// The keyboard or Control Center is open, so buttons and the left stick drive it
     var keyboardVisible: Bool {
-        keyboard.isVisible || controlCenter.isVisible || clipboardPanel.isVisible || switcher.isVisible
+        keyboard.isVisible || controlCenter.isVisible || clipboardPanel.isVisible || switcher.isVisible || Clothesline.shared.isVisible
     }
 
     var buttonsCaptured: Bool { keyboardVisible || Teleprompter.shared.isVisible || DynamicIsland.shared.expanded }
 
-    var stickNavigates: Bool { controlCenter.isVisible || clipboardPanel.isVisible || switcher.isVisible }
+    var stickNavigates: Bool { controlCenter.isVisible || clipboardPanel.isVisible || switcher.isVisible || Clothesline.shared.isVisible }
 
     func toggleKeyboard() {
         keyboard.keySize = CGFloat(settings.data.keyboardKeySize)
@@ -639,6 +686,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         }
         if switcher.isVisible {
             if down, switcher.handle(button) { controllers.rumble(0.2) }
+            return true
+        }
+        if Clothesline.shared.isVisible {
+            if down, Clothesline.shared.handle(button) { controllers.rumble(0.2) }
             return true
         }
         // Island open: buttons are shortcuts, except when the pointer is on it, where ✕ just clicks
@@ -916,6 +967,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         tools.addItem(item("Window Switcher          ⌥⇥", #selector(menuSwitcher)))
         tools.addItem(item(Teleprompter.shared.isVisible ? "Close Teleprompter" : "Teleprompter            ⌃⌥⌘P", #selector(menuPrompter)))
         tools.addItem(item("Dynamic Island", #selector(menuIsland)))
+        tools.addItem(item("Clothesline              ⌃⌥T", #selector(menuClothesline)))
+        if settings.data.tools.menuBarHider { tools.addItem(item("Show Hidden Menu Bar Icons", #selector(menuRevealIcons))) }
         toolsItem.submenu = tools
         menu.addItem(toolsItem)
 

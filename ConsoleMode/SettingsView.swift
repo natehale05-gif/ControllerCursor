@@ -10,9 +10,9 @@ struct SettingsActions {
 
 enum Pane: String, CaseIterable, Identifiable {
     case general, controller, test, profiles, buttons, pointer, displays, display, games
-    case sound, clipboard, monitor, prompter, optimizer, windows, island
+    case sound, clipboard, monitor, prompter, optimizer, windows, island, wallpaper
     static let controllerPanes: [Pane] = [.general, .controller, .test, .profiles, .buttons, .pointer, .displays, .games]
-    static let toolPanes: [Pane] = [.island, .sound, .clipboard, .prompter, .optimizer, .monitor]
+    static let toolPanes: [Pane] = [.island, .sound, .clipboard, .wallpaper, .prompter, .optimizer, .monitor]
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -26,12 +26,13 @@ enum Pane: String, CaseIterable, Identifiable {
         case .display: return "Screen Size & Keyboard"
         case .games: return "Games"
         case .sound: return "Sound"
-        case .clipboard: return "Clipboard & Snippets"
+        case .clipboard: return "Clipboard & Line"
         case .monitor: return "System"
         case .prompter: return "Teleprompter"
         case .optimizer: return "Optimizer"
         case .windows: return "Windows & Capture"
         case .island: return "Dynamic Island"
+        case .wallpaper: return "Wallpapers"
         }
     }
     var icon: String {
@@ -52,6 +53,7 @@ enum Pane: String, CaseIterable, Identifiable {
         case .optimizer: return "arrow.down.right.and.arrow.up.left"
         case .windows: return "rectangle.on.rectangle"
         case .island: return "capsule.fill"
+        case .wallpaper: return "photo.fill"
         }
     }
     var tint: Color {
@@ -72,6 +74,7 @@ enum Pane: String, CaseIterable, Identifiable {
         case .optimizer: return .mint
         case .windows: return .blue
         case .island: return .black
+        case .wallpaper: return .cyan
         }
     }
 }
@@ -127,6 +130,7 @@ struct SettingsView: View {
                 case .optimizer: OptimizerPane(settings: settings)
                 case .windows: WindowsToolPane(settings: settings)
                 case .island: IslandPane(settings: settings)
+                case .wallpaper: WallpaperPane(settings: settings)
                 }
             }
             .navigationTitle((pane ?? .general).title)

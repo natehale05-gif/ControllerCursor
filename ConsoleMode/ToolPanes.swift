@@ -72,6 +72,17 @@ struct ClipboardPane: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
+                Toggle("Hang new screenshots and recordings on the line", isOn: $settings.data.tools.clotheslineCaptures)
+                Toggle("Drop the line down for a moment after a screenshot", isOn: $settings.data.tools.clotheslineAutoShow)
+                Toggle("Hide macOS's floating screenshot thumbnail", isOn: $settings.data.tools.hideScreenshotThumbnail)
+                Button("Show the Line") { Clothesline.shared.toggle() }
+            } header: {
+                Text("Clothesline")
+            } footer: {
+                Text("⌃⌥T shows the line under the menu bar with your screenshots, recordings and everything you copy. ⌃⌥F searches it, including words inside screenshots. Click to copy, double-click to open, drag into an app or folder, right-click to mark up, pin or remove.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
                 Toggle("Expand snippets as you type", isOn: $settings.data.tools.snippetsEnabled)
                 ForEach($settings.data.tools.snippets) { $snip in
                     HStack(alignment: .top) {
@@ -342,6 +353,19 @@ struct IslandPane: View {
                 Toggle("File shelf and AirDrop (drag files to the notch)", isOn: $settings.data.tools.islandShelf)
                 Toggle("Scroll on the notch for volume, swipe to skip songs", isOn: $settings.data.tools.islandGestures)
                 Text("Now playing asks once to control Music or Spotify; calendar asks once for Calendar access. Play/pause and skip work for any app, including browsers.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Hide menu bar icons behind a divider", isOn: $settings.data.tools.menuBarHider)
+                Toggle("Keep the Console Mode icon in the island instead of the menu bar", isOn: $settings.data.tools.hideConsoleModeIcon)
+                    .disabled(!settings.data.tools.islandEnabled)
+                Button("Open Apple's Menu Bar Settings") {
+                    if let u = URL(string: "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension") { NSWorkspace.shared.open(u) }
+                }
+            } header: {
+                Text("A Cleaner Menu Bar")
+            } footer: {
+                Text("⌘-drag any menu bar icon to the left of the thin divider and it stays hidden; reveal them with the Icons button in the island. The island also has Wi-Fi, volume, sound output, brightness and battery, so you can turn off Apple's Wi-Fi, Sound, Battery and Control Center icons in Menu Bar settings.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Controller") {

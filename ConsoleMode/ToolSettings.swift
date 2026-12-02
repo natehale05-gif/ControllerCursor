@@ -61,6 +61,22 @@ struct ToolSettings: Codable, Equatable {
     var islandShelf = true
     var islandGestures = true
 
+    // Clothesline
+    var clotheslineCaptures = true
+    var clotheslineAutoShow = true
+    var hideScreenshotThumbnail = false
+
+    // Menu bar
+    var menuBarHider = true
+    var hideConsoleModeIcon = false
+
+    // Wallpapers
+    var wallpapers: [String: DisplayWallpaper] = [:]     // display UUID → settings
+    var wallpaperSpan = false
+    var wallpaperAllSpaces = true
+    var wallpaperGrain = 0.0
+    var roundedCorners = false
+
     init() {}
 
     init(from decoder: Decoder) throws {
@@ -107,7 +123,27 @@ struct ToolSettings: Codable, Equatable {
         islandWeather = v(.islandWeather, d.islandWeather)
         islandShelf = v(.islandShelf, d.islandShelf)
         islandGestures = v(.islandGestures, d.islandGestures)
+        clotheslineCaptures = v(.clotheslineCaptures, d.clotheslineCaptures)
+        clotheslineAutoShow = v(.clotheslineAutoShow, d.clotheslineAutoShow)
+        hideScreenshotThumbnail = v(.hideScreenshotThumbnail, d.hideScreenshotThumbnail)
+        menuBarHider = v(.menuBarHider, d.menuBarHider)
+        hideConsoleModeIcon = v(.hideConsoleModeIcon, d.hideConsoleModeIcon)
+        wallpapers = v(.wallpapers, d.wallpapers)
+        wallpaperSpan = v(.wallpaperSpan, d.wallpaperSpan)
+        wallpaperAllSpaces = v(.wallpaperAllSpaces, d.wallpaperAllSpaces)
+        wallpaperGrain = v(.wallpaperGrain, d.wallpaperGrain)
+        roundedCorners = v(.roundedCorners, d.roundedCorners)
     }
+}
+
+struct DisplayWallpaper: Codable, Equatable {
+    enum Fit: String, Codable, CaseIterable { case fill, fit, extend }
+    var light: String?             // file name in the wallpaper library
+    var dark: String?
+    var fit: Fit = .fill
+    var slideshowMinutes = 0       // 0 = off
+    var shuffle = false
+    var lastChange = Date.distantPast
 }
 
 struct Snippet: Codable, Equatable, Identifiable, Hashable {

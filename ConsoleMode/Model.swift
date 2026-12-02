@@ -194,7 +194,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
     case windowNextDisplay
     case controlCenter, powerMenu, lockScreen, sleepMac, displaySleep, runShortcut
     case seekBack, seekForward, captions, videoFullScreen
-    case clipboardHistory, pastePlainText, windowSwitcher, micMute, teleprompter, dynamicIsland
+    case clipboardHistory, pastePlainText, windowSwitcher, micMute, teleprompter, dynamicIsland, clothesline, nextWallpaper
     // Leave it to macOS (PS / Create buttons)
     case appleDefault
     // Custom
@@ -293,6 +293,8 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .micMute: return "Mute Microphone"
         case .teleprompter: return "Teleprompter"
         case .dynamicIsland: return "Dynamic Island"
+        case .clothesline: return "Clothesline (screenshots & clipboard)"
+        case .nextWallpaper: return "Next Wallpaper"
         case .appleDefault: return "Apple Default"
         case .shortcut: return "Custom Shortcut…"
         }
@@ -307,7 +309,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         ("Windows", [.snapLeft, .snapRight, .snapFill, .snapCenter, .snapTopLeft, .snapTopRight,
                      .snapBottomLeft, .snapBottomRight, .windowNextDisplay]),
         ("System", [.controlCenter, .powerMenu, .lockScreen, .sleepMac, .displaySleep, .runShortcut]),
-        ("Tools", [.clipboardHistory, .pastePlainText, .windowSwitcher, .micMute, .teleprompter, .dynamicIsland]),
+        ("Tools", [.clipboardHistory, .clothesline, .pastePlainText, .windowSwitcher, .micMute, .teleprompter, .dynamicIsland, .nextWallpaper]),
         ("Video", [.seekBack, .seekForward, .captions, .videoFullScreen]),
         ("Keys", [.escape, .enter, .delete, .tab, .space, .arrowUp, .arrowDown, .arrowLeft, .arrowRight,
                   .pageUp, .pageDown]),
@@ -425,6 +427,8 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .micMute: return "mic.slash.fill"
         case .teleprompter: return "text.viewfinder"
         case .dynamicIsland: return "capsule.fill"
+        case .clothesline: return "photo.on.rectangle.angled"
+        case .nextWallpaper: return "photo.fill"
         default: return "circle.grid.cross"
         }
     }

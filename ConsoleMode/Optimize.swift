@@ -12,6 +12,10 @@ final class Optimizer: ObservableObject {
 
     @Published private(set) var working: [String] = []
     var report: (String, String) -> Void = { _, _ in }   // title, detail
+    /// A new screenshot or screen recording is ready (after shrinking, if that's on)
+    var onCapture: (URL) -> Void = { _ in }
+    /// Captures found but not to be shrunk; they're still handed to onCapture
+    private var captureOnly: Set<String> = []
 
     private var tools: ToolSettings { AppSettings.shared.data.tools }
     private let queue = DispatchQueue(label: "consolemode.optimize", qos: .utility)
@@ -78,9 +82,11 @@ final class Optimizer: ObservableObject {
             for name in set.subtracting(seen) {
                 let url = folder.appendingPathComponent(name)
                 if capturesOnly {
-                    guard Self.isScreenCapture(url) else { continue }
+                    guard Self.isScreenCapture(url), Self.kind(url) != nil else { continue }
                     let isVideo = Self.kind(url) == .video
-                    if isVideo ? !tools.optimizeRecordings : !tools.optimizeScreenshots { continue }
+                    if isVideo ? !tools.optimizeRecordings : !tools.optimizeScreenshots { captureOnly.insert(url.path) }
+                    waitUntilStable(url)
+                    continue
                 }
                 guard Self.kind(url) != nil, !Self.isDone(url) else { continue }
                 waitUntilStable(url)
@@ -98,7 +104,13 @@ final class Optimizer: ObservableObject {
             guard let size = sizes[path] else { continue }   // added since the scan started
             if size < 0 { pendingSizes[path] = nil; continue }
             if size == lastSize {
-                if stable >= 1 { pendingSizes[path] = nil; optimize([URL(fileURLWithPath: path)]) }
+                if stable >= 1 {
+                    pendingSizes[path] = nil
+                    let url = URL(fileURLWithPath: path)
+                    let isCapture = Self.isScreenCapture(url)
+                    if captureOnly.remove(path) != nil { onCapture(url) }
+                    else { optimize([url], quiet: isCapture) { [weak self] result in if isCapture { self?.onCapture(result ?? url) } } }
+                }
                 else { pendingSizes[path] = (size, stable + 1) }
             } else {
                 pendingSizes[path] = (size, 0)
@@ -133,7 +145,7 @@ final class Optimizer: ObservableObject {
     // MARK: Optimizing files
 
     /// Optimizes files in place (originals go to the backup folder). `fit` squeezes them under the size limit.
-    func optimize(_ urls: [URL], fit: Bool = false) {
+    func optimize(_ urls: [URL], fit: Bool = false, quiet: Bool = false, completion: ((URL?) -> Void)? = nil) {
         for url in urls {
             guard let kind = Self.kind(url) else {
                 report("Can't shrink \(url.lastPathComponent)", "Images, videos, PDFs and WAV/AIFF/FLAC audio work.")
@@ -149,7 +161,8 @@ final class Optimizer: ObservableObject {
                 let finish: (URL?) -> Void = { result in
                     DispatchQueue.main.async {
                         self.working.removeAll { $0 == name }
-                        guard let result else { self.report("Already small", name); return }
+                        completion?(result)
+                        guard let result else { if !quiet { self.report("Already small", name) }; return }
                         let after = Self.size(result)
                         let saved = before > 0 ? Int((1 - Double(after) / Double(before)) * 100) : 0
                         self.report(saved > 0 ? "Saved \(saved)%" : "Done", "\(result.lastPathComponent) · \(Self.mb(after))")
