@@ -662,14 +662,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
 
     /// The keyboard or Control Center is open, so buttons and the left stick drive it
     var keyboardVisible: Bool {
-        keyboard.isVisible || controlCenter.isVisible || clipboardPanel.isVisible || switcher.isVisible || Clothesline.shared.ownsController
+        keyboard.isVisible || controlCenter.isVisible || clipboardPanel.isVisible || switcher.isVisible
     }
 
     var buttonsCaptured: Bool {
         wheel.isVisible || keyboardVisible || Teleprompter.shared.isVisible || (DynamicIsland.shared.expanded && DynamicIsland.shared.openedByController)
     }
 
-    var stickNavigates: Bool { controlCenter.isVisible || clipboardPanel.isVisible || switcher.isVisible || Clothesline.shared.ownsController }
+    var stickNavigates: Bool { controlCenter.isVisible || clipboardPanel.isVisible || switcher.isVisible }
 
     func toggleKeyboard() {
         keyboard.keySize = CGFloat(settings.data.keyboardKeySize)
@@ -702,8 +702,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
             if down, switcher.handle(button) { controllers.rumble(0.2) }
             return true
         }
-        if Clothesline.shared.ownsController {
-            if down, Clothesline.shared.handle(button) { controllers.rumble(0.2) }
+        // Recents uses the normal cursor: point, hold ✕ and move to drag, let go to drop. Only ○ closes it.
+        if Clothesline.shared.ownsController, button == .circle {
+            if down { Clothesline.shared.hide() }
             return true
         }
         // Island open: buttons are shortcuts, except when the pointer is on it, where ✕ just clicks
