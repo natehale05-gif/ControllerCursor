@@ -6,7 +6,7 @@ permissions:
   contents: write
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15-intel   # Apple-silicon runners were out of capacity; this still builds a universal app
     steps:
       - uses: actions/checkout@v4
       - run: swift --version
