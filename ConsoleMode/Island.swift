@@ -124,8 +124,8 @@ final class DynamicIsland: NSObject, ObservableObject, CLLocationManagerDelegate
             mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .leftMouseUp]) { [weak self] e in
                 self?.mouseMoved(dragging: e.type == .leftMouseDragged, up: e.type == .leftMouseUp)
             }
-            localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .scrollWheel, .leftMouseDragged]) { [weak self] e in
-                if e.type == .scrollWheel { self?.scrolled(e) } else { self?.mouseMoved(dragging: e.type == .leftMouseDragged, up: false) }
+            localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .scrollWheel, .leftMouseDragged, .leftMouseUp]) { [weak self] e in
+                if e.type == .scrollWheel { self?.scrolled(e) } else { self?.mouseMoved(dragging: e.type == .leftMouseDragged, up: e.type == .leftMouseUp) }
                 return e
             }
         }
@@ -141,11 +141,14 @@ final class DynamicIsland: NSObject, ObservableObject, CLLocationManagerDelegate
     /// Grows when the pointer reaches the island; clicks elsewhere still reach the menu bar.
     /// Dragging files to the notch opens the drop targets.
     private func mouseMoved(dragging: Bool, up: Bool) {
-        let reach = dragging ? CGFloat(40) : 4
-        let inside = islandRect.insetBy(dx: -reach, dy: -reach).contains(NSEvent.mouseLocation)
+        let fileDrag = dragging && NSPasteboard(name: .drag).changeCount != dragChange
+        let reach: CGFloat = fileDrag ? 40 : 2
+        let inside = islandRect.insetBy(dx: -reach, dy: -reach).contains(NSEvent.mouseLocation) && (!dragging || fileDrag)
         if let p = panel, p.ignoresMouseEvents == inside { p.ignoresMouseEvents = !inside }
-        if dragging, inside, !dropping, tools.islandShelf {
-            let pb = NSPasteboard(name: .drag)
+        let pb = NSPasteboard(name: .drag)
+        if up { dragChange = pb.changeCount }
+        // Only a real file drag that started just now (dragging a window leaves the drag pasteboard alone)
+        if dragging, inside, !dropping, tools.islandShelf, pb.changeCount != dragChange {
             if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { dropping = true }
             }
@@ -182,6 +185,11 @@ final class DynamicIsland: NSObject, ObservableObject, CLLocationManagerDelegate
     // MARK: Updates
 
     private func refresh() {
+        // Safety net: never keep catching clicks when the pointer isn't on the island
+        if let p = panel, !p.ignoresMouseEvents, !pointerInside, !dropping {
+            p.ignoresMouseEvents = true
+            if wasInside { wasInside = false; hover(false) }
+        }
         let showsClock = expanded || timerEnd != nil || nowPlaying?.playing == true
         if showsClock { now = Date() }
         if let end = timerEnd, end <= Date() { timerEnd = nil; timerDone() }

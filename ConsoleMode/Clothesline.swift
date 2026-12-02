@@ -136,7 +136,8 @@ final class Clothesline: NSObject, ObservableObject {
         let h: CGFloat = 128
         let top = screen.visibleFrame.maxY
         p.setFrame(NSRect(x: screen.frame.minX, y: top - h, width: screen.frame.width, height: h), display: true)
-        if !p.isVisible {
+        p.ignoresMouseEvents = false
+        if !p.isVisible || p.alphaValue < 1 {
             p.alphaValue = 0
             p.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { $0.duration = 0.2; p.animator().alphaValue = 1 }
@@ -165,9 +166,10 @@ final class Clothesline: NSObject, ObservableObject {
     func scheduleHide(after seconds: TimeInterval) {
         hideWork?.cancel()
         let w = DispatchWorkItem { [weak self] in
-            guard let self, !self.hovering, !self.searching else { return }
-            // Never vanish in the middle of a drag
-            if NSEvent.pressedMouseButtons != 0 { self.scheduleHide(after: 1); return }
+            guard let self, !self.searching else { return }
+            // Wait while the pointer is really on it, or mid-drag; check again shortly instead of giving up
+            let pointerOn = self.panel?.frame.contains(NSEvent.mouseLocation) ?? false
+            if pointerOn || NSEvent.pressedMouseButtons != 0 { self.scheduleHide(after: 1); return }
             self.hide()
         }
         hideWork = w
@@ -176,11 +178,13 @@ final class Clothesline: NSObject, ObservableObject {
 
     func hide() {
         hideWork?.cancel()
+        hovering = false
         guard let p = panel, p.isVisible else { return }
         if let m = keyMonitor { NSEvent.removeMonitor(m); keyMonitor = nil }
         searching = false
+        p.ignoresMouseEvents = true
         NSAnimationContext.runAnimationGroup({ $0.duration = 0.2; p.animator().alphaValue = 0 },
-                                            completionHandler: { p.orderOut(nil) })
+                                            completionHandler: { if p.alphaValue < 0.01 { p.orderOut(nil) } })
         onVisibilityChange(false)
     }
 
