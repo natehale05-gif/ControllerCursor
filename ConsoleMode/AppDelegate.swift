@@ -61,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         appliedHintsMode = settings.data.hintsMode
         replaceControllerCursor()
         allowBackgroundCursorHiding()
+        startIdleHiding()
         watchMouseEdges()
         keyboard.onStateChange = { [weak self] in
             self?.updateCursorVisibility()
@@ -337,6 +338,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
 
     func controllerActivity() {
         lastControllerActivity = Date()
+        pointerMoved()
         if settings.data.keepAwake { SystemControls.declareUserActivity() }
         setControllerMode(true)
     }
@@ -873,7 +875,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         // Only with the controller: opened from the menu with a mouse, keep the arrow
         let typing = (keyboard.isVisible && keyboard.focusActive || controlCenter.isVisible) && controllerMode
             || DynamicIsland.shared.hidesPointer
-        if typing {
+        if typing || idleHidden {
             ringPanel.orderOut(nil)
             if !arrowHidden {
                 CGDisplayHideCursor(CGMainDisplayID())
@@ -894,6 +896,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
     }
 
     private var hideCount = 0
+
+    // MARK: Hide the pointer when idle
+
+    private var idleHidden = false
+    private var lastPointerActivity = Date()
+    private var idleMonitors: [Any] = []
+    private var idleTimer: Timer?
+
+    private func startIdleHiding() {
+        let kinds: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
+                                            .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
+        // Controller pointer moves are real mouse events too, so these catch both
+        if let g = NSEvent.addGlobalMonitorForEvents(matching: kinds, handler: { [weak self] _ in self?.pointerMoved() }) { idleMonitors.append(g) }
+        if let l = NSEvent.addLocalMonitorForEvents(matching: kinds, handler: { [weak self] e in self?.pointerMoved(); return e }) { idleMonitors.append(l) }
+        let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.checkIdle() }
+        RunLoop.main.add(t, forMode: .common)
+        idleTimer = t
+    }
+
+    private func pointerMoved() {
+        lastPointerActivity = Date()
+        if idleHidden { idleHidden = false; updateCursorVisibility() }
+    }
+
+    private func checkIdle() {
+        let d = settings.data
+        let shouldHide = d.autoHideCursor && !controllers.paused        // games manage their own pointer
+            && NSEvent.pressedMouseButtons == 0
+            && Date().timeIntervalSince(lastPointerActivity) >= d.cursorHideSeconds
+        guard shouldHide != idleHidden else { return }
+        idleHidden = shouldHide
+        updateCursorVisibility()
+    }
 
     /// Swift hides CGCursorIsVisible, but CoreGraphics still has it
     private static let cursorIsVisible: (@convention(c) () -> Int32)? = {

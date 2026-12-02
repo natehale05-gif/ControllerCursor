@@ -557,6 +557,20 @@ struct PointerPane: View {
                 Text("Slide two fingers to scroll. Flick two fingers left or right to change desktops, up for Mission Control, down for the app's windows.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section("Hide When Idle") {
+                Toggle("Hide the pointer when it isn't moving", isOn: $settings.data.autoHideCursor)
+                if settings.data.autoHideCursor {
+                    Picker("After", selection: $settings.data.cursorHideSeconds) {
+                        Text("1 second").tag(1.0)
+                        Text("2 seconds").tag(2.0)
+                        Text("3 seconds").tag(3.0)
+                        Text("5 seconds").tag(5.0)
+                        Text("10 seconds").tag(10.0)
+                    }
+                }
+                Text("Works with the mouse, trackpad and controller. Move or click and it's back.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Circle") {
                 Picker("Size", selection: $settings.data.circleSize) {
                     Text("Small").tag(32.0)

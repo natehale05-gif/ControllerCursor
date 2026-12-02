@@ -552,6 +552,8 @@ struct SettingsData: Codable, Equatable {
     var scrollTicks = true
 
     var pauseInGames = true
+    var autoHideCursor = true
+    var cursorHideSeconds = 3.0
     var extraGames: [String] = []
     var hintsMode: HintsMode = .autoHide
     var swipeTyping = true
@@ -612,6 +614,8 @@ struct SettingsData: Codable, Equatable {
         lightBlue = (try? c.decode(Double.self, forKey: .lightBlue)) ?? d.lightBlue
         scrollTicks = (try? c.decode(Bool.self, forKey: .scrollTicks)) ?? d.scrollTicks
         pauseInGames = (try? c.decode(Bool.self, forKey: .pauseInGames)) ?? d.pauseInGames
+        autoHideCursor = (try? c.decode(Bool.self, forKey: .autoHideCursor)) ?? d.autoHideCursor
+        cursorHideSeconds = (try? c.decode(Double.self, forKey: .cursorHideSeconds)) ?? d.cursorHideSeconds
         extraGames = (try? c.decode([String].self, forKey: .extraGames)) ?? d.extraGames
         hintsMode = (try? c.decode(HintsMode.self, forKey: .hintsMode)) ?? d.hintsMode
         swipeTyping = (try? c.decode(Bool.self, forKey: .swipeTyping)) ?? d.swipeTyping
