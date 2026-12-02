@@ -666,7 +666,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
     }
 
     var buttonsCaptured: Bool {
-        wheel.isVisible || keyboardVisible || Teleprompter.shared.isVisible || (DynamicIsland.shared.expanded && DynamicIsland.shared.openedByController)
+        wheel.isVisible || keyboardVisible || Clothesline.shared.ownsController || Teleprompter.shared.isVisible || (DynamicIsland.shared.expanded && DynamicIsland.shared.openedByController)
     }
 
     var stickNavigates: Bool { controlCenter.isVisible || clipboardPanel.isVisible || switcher.isVisible }
