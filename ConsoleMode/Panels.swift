@@ -26,13 +26,17 @@ final class QuickWheel {
         panel.contentView = view
     }
 
+    /// Opens centred on the pointer (kept fully on screen)
     func show(_ items: [ActionKind], scale: CGFloat) {
         view.items = items
         view.selected = nil
         let size = 380 * scale
         guard let screen = NSScreen.withPointer else { return }
         let f = screen.visibleFrame
-        panel.setFrame(NSRect(x: f.midX - size / 2, y: f.midY - size / 2, width: size, height: size), display: true)
+        let p = NSEvent.mouseLocation
+        let x = min(max(p.x - size / 2, f.minX + 8), f.maxX - size - 8)
+        let y = min(max(p.y - size / 2, f.minY + 8), f.maxY - size - 8)
+        panel.setFrame(NSRect(x: x, y: y, width: size, height: size), display: true)
         view.frame = NSRect(x: 0, y: 0, width: size, height: size)
         if !isVisible {
             panel.alphaValue = 0
@@ -53,6 +57,8 @@ final class QuickWheel {
         view.selected = i
         return true
     }
+
+    var highlighted: ActionKind? { view.selected.map { view.items[$0] } }
 
     /// Closes the wheel and returns the slice that was picked
     func hide() -> ActionKind? {
@@ -115,7 +121,7 @@ final class WheelView: NSView {
             label.draw(at: NSPoint(x: p.x - ls.width / 2, y: p.y - iconSize * 0.95))
         }
         // Centre: what's picked
-        let title = selected.map { items[$0].title } ?? "Point the right stick"
+        let title = selected.map { items[$0].title + "\n✕ or let go of L2" } ?? "Push a stick toward an action\n○ to cancel"
         let t = NSAttributedString(string: title, attributes: [
             .font: NSFont.systemFont(ofSize: inner * 0.16, weight: .semibold),
             .foregroundColor: NSColor(white: 1, alpha: selected == nil ? 0.5 : 1)])

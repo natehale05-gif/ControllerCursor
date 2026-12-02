@@ -340,6 +340,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         wheel.show(settings.data.wheel, scale: max(0.8, displayScaler.pointRatio))
     }
 
+    var wheelVisible: Bool { wheel.isVisible }
+
     func quickMenuReleased() {
         wheelShowWork?.cancel()
         if let picked = wheel.hide() { controllers.perform(Action(kind: picked), phase: .tap) }
@@ -542,7 +544,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         if quickMenu, !wheel.isVisible, wheelShowWork == nil || wheelShowWork!.isCancelled {
             let w = DispatchWorkItem { [weak self] in self?.showWheel() }
             wheelShowWork = w
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: w)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: w)
         } else if !quickMenu {
             wheelShowWork?.cancel()
         }
@@ -667,7 +669,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
     }
 
     var buttonsCaptured: Bool {
-        keyboardVisible || Teleprompter.shared.isVisible || (DynamicIsland.shared.expanded && DynamicIsland.shared.openedByController)
+        wheel.isVisible || keyboardVisible || Teleprompter.shared.isVisible || (DynamicIsland.shared.expanded && DynamicIsland.shared.openedByController)
     }
 
     var stickNavigates: Bool { controlCenter.isVisible || clipboardPanel.isVisible || switcher.isVisible || Clothesline.shared.ownsController }
@@ -682,6 +684,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
     func keyboardButton(_ button: PadButton, down: Bool) -> Bool {
         if controlCenter.isVisible {
             if down, controlCenter.handle(button) { controllers.rumble(0.25) }
+            return true
+        }
+        // Quick Menu wheel: ✕ picks the highlighted slice right away, ○ closes without doing anything
+        if wheel.isVisible, button == .cross || button == .circle {
+            guard down else { return true }
+            let picked = button == .cross ? wheel.highlighted : nil
+            if button == .cross, picked == nil { return true }
+            _ = wheel.hide()
+            wheelShowWork?.cancel()
+            if let picked { controllers.perform(Action(kind: picked), phase: .tap) }
+            controllers.rumble(0.25)
             return true
         }
         if clipboardPanel.isVisible {

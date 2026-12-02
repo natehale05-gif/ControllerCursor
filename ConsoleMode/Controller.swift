@@ -30,6 +30,7 @@ protocol ControllerDelegate: AnyObject {
     /// Quick Menu wheel: right stick while L2 is held, and L2 let go
     func wheelAim(x: Float, y: Float)
     func quickMenuReleased()
+    var wheelVisible: Bool { get }
     func openControlCenter(power: Bool)
     func runTool(_ kind: ActionKind)
     var overlayBlocksSticks: Bool { get }
@@ -612,16 +613,21 @@ final class ControllerManager {
             stickKeyDir = nil
         }
         // Left stick: pointer
-        if delegate?.stickNavigates != true, let (vx, vy) = shaped(pad.leftThumbstick.xAxis.value, pad.leftThumbstick.yAxis.value,
+        // While the Quick Menu wheel is up, the left stick points at it instead of moving the pointer
+        let wheelUp = quickMenuHeld && delegate?.wheelVisible == true
+        if delegate?.stickNavigates != true, !wheelUp, let (vx, vy) = shaped(pad.leftThumbstick.xAxis.value, pad.leftThumbstick.yAxis.value,
                                  deadzone: 0.12, exponent: 1 + d.stickAcceleration * 2) {
             delegate?.controllerActivity()
             let speed = CGFloat(250 + d.stickSpeed * 2250) * CGFloat(dt)
             out.movePointer(dx: vx * speed, dy: -vy * speed)
             delegate?.pointerMovedByController()
         }
-        // Quick Menu held: the right stick points at the wheel instead of scrolling
+        // Quick Menu held: either stick points at the wheel (whichever is pushed further)
         if quickMenuHeld, delegate?.keyboardVisible != true {
-            delegate?.wheelAim(x: pad.rightThumbstick.xAxis.value, y: pad.rightThumbstick.yAxis.value)
+            let l = (pad.leftThumbstick.xAxis.value, pad.leftThumbstick.yAxis.value)
+            let r = (pad.rightThumbstick.xAxis.value, pad.rightThumbstick.yAxis.value)
+            let use = hypot(r.0, r.1) >= hypot(l.0, l.1) ? r : l
+            delegate?.wheelAim(x: use.0, y: use.1)
             return
         }
         if delegate?.overlayBlocksSticks == true { return }
