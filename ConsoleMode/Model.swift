@@ -571,7 +571,7 @@ struct SettingsData: Codable, Equatable {
     /// Quick Menu wheel, clockwise from the top
     var wheel: [ActionKind] = Defaults.wheel
     var tools = ToolSettings()
-    var layoutVersion = 6
+    var layoutVersion = 7
     var lightRed = 0.0, lightGreen = 0.35, lightBlue = 1.0
 
     init() {}
@@ -636,6 +636,13 @@ struct SettingsData: Codable, Equatable {
         if layoutVersion < 5 { Defaults.upgradeToV5(&profiles); layoutVersion = 5 }
         // 3.7.3: gyro aiming is opt-in (it fought the stick for some people)
         if layoutVersion < 6 { gyroMode = .off; layoutVersion = 6 }
+        // 4.0.8: Create (share) opens the capture toolbar instead of macOS's game-only default
+        if layoutVersion < 7 {
+            for i in profiles.indices where profiles[i].base[.create] == Defaults.b(.appleDefault) {
+                profiles[i].base[.create] = Defaults.b(.captureMenu, hold: .screenshot)
+            }
+            layoutVersion = 7
+        }
     }
 }
 
@@ -749,7 +756,7 @@ enum Defaults {
         .r2: b(.enter),
         .up: b(.jumpUp), .down: b(.jumpDown), .left: b(.jumpLeft), .right: b(.jumpRight),
         .options: b(.rightClick, hold: .siri),
-        .create: b(.appleDefault),          // macOS takes the screenshot / clip
+        .create: b(.captureMenu, hold: .screenshot),   // screenshot & recording toolbar; hold for the whole screen
         .ps: b(.controlCenter, hold: .powerMenu),
         .l3: b(.finder),
         .r3: b(.delete),
