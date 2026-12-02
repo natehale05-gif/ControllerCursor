@@ -197,7 +197,8 @@ final class DynamicIsland: NSObject, ObservableObject, CLLocationManagerDelegate
     var islandRect: NSRect {
         guard let s = screen else { return .zero }
         let size = currentSize
-        return NSRect(x: s.frame.midX - size.width / 2, y: s.frame.maxY - size.height, width: size.width, height: size.height)
+        let w = size.width + flare * 2
+        return NSRect(x: s.frame.midX - w / 2, y: s.frame.maxY - size.height, width: w, height: size.height)
     }
 
     var currentSize: CGSize {
@@ -206,6 +207,9 @@ final class DynamicIsland: NSObject, ObservableObject, CLLocationManagerDelegate
     }
 
     var pointerInside: Bool { islandRect.contains(NSEvent.mouseLocation) }
+
+    /// Size of the curves where the island meets the menu bar
+    var flare: CGFloat { expanded || dropping ? 14 : (hovering || hasActivity ? 8 : 6) }
 
     /// Only a timer, download or job in progress widens it, and only a little, so menu bar icons stay reachable
     var collapsedWidth: CGFloat {
@@ -623,11 +627,11 @@ struct IslandView: View {
     var body: some View {
         let n = island.notchSize
         let size = island.currentSize
+        let big = island.expanded || island.dropping
+        // Top corners curve out into the menu bar like the real notch; bottom corners are rounded
+        let shape = IslandShape(radius: big ? 30 : n.height * 0.45, flare: island.flare)
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                IslandShape(radius: island.expanded || island.dropping ? 30 : n.height * 0.45)
-                    .fill(Color.black)
-                    .shadow(color: island.glow.opacity(island.expanded ? 0.35 : 0.55), radius: island.expanded ? 18 : 10)
                 if island.dropping && !island.expanded {
                     dropTargets.padding(.top, n.height + 6).transition(.opacity)
                 } else if island.expanded {
@@ -640,8 +644,11 @@ struct IslandView: View {
                     }
                 }
             }
-            .frame(width: size.width, height: size.height)
-            .clipShape(IslandShape(radius: island.expanded || island.dropping ? 30 : n.height * 0.45))
+            .padding(.horizontal, island.flare)
+            .frame(width: size.width + island.flare * 2, height: size.height)
+            .background(shape.fill(Color.black)
+                .shadow(color: island.glow.opacity(island.expanded ? 0.35 : 0.55), radius: island.expanded ? 18 : 10))
+            .clipShape(shape)
             .contentShape(Rectangle())
             .onTapGesture { if !island.expanded { island.toggleExpanded() } }
             .onDrop(of: [.fileURL], isTargeted: nil) { providers in
@@ -1009,18 +1016,31 @@ struct IslandPill: ButtonStyle {
 }
 
 /// Flat top that blends into the notch, rounded bottom corners
+/// The notch shape: the top edge meets the menu bar with small inward curves on each side (like the real
+/// notch), the sides come down, and the bottom corners are rounded
 struct IslandShape: Shape {
     var radius: CGFloat
-    var animatableData: CGFloat { get { radius } set { radius = newValue } }
+    var flare: CGFloat = 0
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(radius, flare) }
+        set { radius = newValue.first; flare = newValue.second }
+    }
     func path(in r: CGRect) -> Path {
         var p = Path()
-        let rr = min(radius, r.height / 2, r.width / 2)
+        let f = min(flare, r.width / 4, r.height / 2)
+        let left = r.minX + f, right = r.maxX - f
+        let rr = min(radius, (r.height - f) / 1, (right - left) / 2)
         p.move(to: CGPoint(x: r.minX, y: r.minY))
         p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
-        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - rr))
-        p.addQuadCurve(to: CGPoint(x: r.maxX - rr, y: r.maxY), control: CGPoint(x: r.maxX, y: r.maxY))
-        p.addLine(to: CGPoint(x: r.minX + rr, y: r.maxY))
-        p.addQuadCurve(to: CGPoint(x: r.minX, y: r.maxY - rr), control: CGPoint(x: r.minX, y: r.maxY))
+        // Top-right: curves in from the menu bar
+        p.addQuadCurve(to: CGPoint(x: right, y: r.minY + f), control: CGPoint(x: right, y: r.minY))
+        p.addLine(to: CGPoint(x: right, y: r.maxY - rr))
+        p.addQuadCurve(to: CGPoint(x: right - rr, y: r.maxY), control: CGPoint(x: right, y: r.maxY))
+        p.addLine(to: CGPoint(x: left + rr, y: r.maxY))
+        p.addQuadCurve(to: CGPoint(x: left, y: r.maxY - rr), control: CGPoint(x: left, y: r.maxY))
+        p.addLine(to: CGPoint(x: left, y: r.minY + f))
+        // Top-left
+        p.addQuadCurve(to: CGPoint(x: r.minX, y: r.minY), control: CGPoint(x: left, y: r.minY))
         p.closeSubpath()
         return p
     }
