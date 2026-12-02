@@ -164,7 +164,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         controllers.applyGyro()
         if startedTools {
             applyScreenshotThumbnail()
-            MenuBarHider.shared.start()
             // The Console Mode icon can live in the island instead (only when the island is on)
             statusItem?.isVisible = !(d.tools.hideConsoleModeIcon && d.tools.islandEnabled && DynamicIsland.shared.screen != nil)
             WallpaperManager.shared.settingsChanged()
@@ -387,7 +386,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         HotKeys.shared.register(key: kVK_ANSI_F, option: true, control: true) { Clothesline.shared.show(search: true) }
         HotKeys.shared.register(key: kVK_RightArrow, command: true, option: true, control: true) { WallpaperManager.shared.next(on: NSScreen.withPointer) }
         HotKeys.shared.register(key: kVK_LeftArrow, command: true, option: true, control: true) { WallpaperManager.shared.previous(on: NSScreen.withPointer) }
-        MenuBarHider.shared.start()
         WallpaperManager.shared.start()
         applyScreenshotThumbnail()
         DynamicIsland.shared.controllerBattery = { [weak self] in
@@ -477,7 +475,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
     }
 
     @objc private func toggleMicFromMenu() { SoundManager.shared.toggleMic() }
-    @objc private func menuRevealIcons() { MenuBarHider.shared.reveal() }
     @objc private func menuClothesline() { Clothesline.shared.toggle() }
     @objc private func menuStudio() { Studio.shared.open() }
 
@@ -993,9 +990,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         menu.addItem(item(Teleprompter.shared.isVisible ? "Close Teleprompter" : "Teleprompter", #selector(menuPrompter),
                           symbol: "text.viewfinder", key: "p", mods: [.control, .option, .command]))
         menu.addItem(item("Studio", #selector(menuStudio), symbol: "video.badge.waveform"))
-        if settings.data.tools.menuBarHider {
-            menu.addItem(item("Show Hidden Icons", #selector(menuRevealIcons), symbol: "menubar.rectangle"))
-        }
         menu.addItem(.separator())
 
         // Sound and staying awake

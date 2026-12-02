@@ -59,7 +59,6 @@ final class DynamicIsland: NSObject, ObservableObject, CLLocationManagerDelegate
     /// Hooks into the rest of Console Mode
     var openClipboard: () -> Void = {}
     var showAppMenu: () -> Void = {}
-    func revealMenuBar() { toggleExpanded(); MenuBarHider.shared.reveal() }
     var wifiOn: Bool { SystemControls.wifiOn ?? false }
     var volume: Int { SystemControls.volume }
     var controllerBattery: () -> (Float, Bool)? = { nil }
@@ -930,13 +929,8 @@ struct IslandView: View {
                     }
                 }
                 .foregroundStyle(.white.opacity(0.75))
-                // The rest of what used to live in the menu bar
-                HStack(spacing: 6) {
-                    Button { island.revealMenuBar() } label: { Label("Icons", systemImage: "menubar.rectangle") }
-                        .buttonStyle(IslandPill()).help("Show the hidden menu bar icons")
-                    Button { island.showAppMenu() } label: { Image(systemName: "gamecontroller.fill") }
-                        .buttonStyle(IslandPill()).help("Console Mode menu")
-                }
+                Button { island.showAppMenu() } label: { Label("Console Mode", systemImage: "gamecontroller.fill") }
+                    .buttonStyle(IslandPill()).help("Console Mode menu")
             }
         }
     }

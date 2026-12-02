@@ -67,7 +67,6 @@ struct ToolSettings: Codable, Equatable {
     var hideScreenshotThumbnail = false
 
     // Menu bar
-    var menuBarHider = true
     var hideConsoleModeIcon = false
 
     // Wallpapers
@@ -126,7 +125,6 @@ struct ToolSettings: Codable, Equatable {
         clotheslineCaptures = v(.clotheslineCaptures, d.clotheslineCaptures)
         clotheslineAutoShow = v(.clotheslineAutoShow, d.clotheslineAutoShow)
         hideScreenshotThumbnail = v(.hideScreenshotThumbnail, d.hideScreenshotThumbnail)
-        menuBarHider = v(.menuBarHider, d.menuBarHider)
         hideConsoleModeIcon = v(.hideConsoleModeIcon, d.hideConsoleModeIcon)
         wallpapers = v(.wallpapers, d.wallpapers)
         wallpaperSpan = v(.wallpaperSpan, d.wallpaperSpan)

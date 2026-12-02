@@ -356,7 +356,6 @@ struct IslandPane: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
-                Toggle("Hide menu bar icons behind a divider", isOn: $settings.data.tools.menuBarHider)
                 Toggle("Keep the Console Mode icon in the island instead of the menu bar", isOn: $settings.data.tools.hideConsoleModeIcon)
                     .disabled(!settings.data.tools.islandEnabled)
                 Button("Open Apple's Menu Bar Settings") {
@@ -365,7 +364,7 @@ struct IslandPane: View {
             } header: {
                 Text("A Cleaner Menu Bar")
             } footer: {
-                Text("⌘-drag any menu bar icon to the left of the thin divider and it stays hidden; reveal them with the Icons button in the island. The island also has Wi-Fi, volume, sound output, brightness and battery, so you can turn off Apple's Wi-Fi, Sound, Battery and Control Center icons in Menu Bar settings.")
+                Text("The island has Wi-Fi, volume, sound output, brightness and battery, so you can turn off Apple's Wi-Fi, Sound, Battery and Control Center icons in Menu Bar settings.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Controller") {
