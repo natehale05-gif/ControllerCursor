@@ -12,6 +12,15 @@ final class Clothesline: NSObject, ObservableObject {
     @Published var selected = 0
     @Published var hovering = false
     @Published var filter: Filter = .all
+    @Published var tab: Tab = .recents
+    @Published private(set) var desktopItems: [ClipItem] = []
+
+    enum Tab: String, CaseIterable, Identifiable {
+        case recents, desktop
+        var id: String { rawValue }
+        var title: String { self == .recents ? "Recents" : "Desktop" }
+        var symbol: String { self == .recents ? "clock.arrow.circlepath" : "menubar.dock.rectangle" }
+    }
 
     enum Filter: String, CaseIterable, Identifiable {
         case all, captures, text, links, files
@@ -46,6 +55,9 @@ final class Clothesline: NSObject, ObservableObject {
     var onVisibilityChange: (Bool) -> Void = { _ in }
 
     var items: [ClipItem] {
+        if tab == .desktop {
+            return query.isEmpty ? desktopItems : desktopItems.filter { $0.matches(query) }
+        }
         let all = ClipboardManager.shared.items
         let ordered = all.filter(\.pinned) + all.filter { !$0.pinned }
         return query.isEmpty ? ordered : ordered.filter { $0.matches(query) }
@@ -53,8 +65,64 @@ final class Clothesline: NSObject, ObservableObject {
 
     // MARK: Showing
 
-    func toggle() {
-        if isVisible && openedOnPurpose { hide() } else { openedOnPurpose = true; show(search: false) }
+    func toggle() { toggle(.recents) }
+
+    /// Opens on a tab; pressing it again on the same tab closes it
+    func toggle(_ t: Tab) {
+        if isVisible && openedOnPurpose && tab == t { hide(); return }
+        openedOnPurpose = true
+        select(t)
+        show(search: false)
+    }
+
+    func select(_ t: Tab) {
+        tab = t
+        selected = 0
+        if t == .desktop { loadDesktop(); watchDesktop() }
+    }
+
+    // MARK: Desktop
+
+    static let desktopURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
+    private var desktopIDs: [String: UUID] = [:]
+    private var desktopWatch: DispatchSourceFileSystemObject?
+    private let desktopQueue = DispatchQueue(label: "desktop-files", qos: .userInitiated)
+
+    /// Files on the Desktop, newest first (works even with the icons hidden)
+    func loadDesktop() {
+        desktopQueue.async {
+            let keys: [URLResourceKey] = [.contentModificationDateKey, .addedToDirectoryDateKey]
+            let urls = (try? FileManager.default.contentsOfDirectory(at: Self.desktopURL, includingPropertiesForKeys: keys,
+                                                                     options: [.skipsHiddenFiles])) ?? []
+            func date(_ u: URL) -> Date {
+                let v = try? u.resourceValues(forKeys: Set(keys))
+                return v?.addedToDirectoryDate ?? v?.contentModificationDate ?? .distantPast
+            }
+            let sorted = urls.map { ($0, date($0)) }.sorted { $0.1 > $1.1 }
+            DispatchQueue.main.async {
+                self.desktopItems = sorted.map { u, d in
+                    let id = self.desktopIDs[u.path] ?? UUID()
+                    self.desktopIDs[u.path] = id
+                    return ClipItem(id: id, kind: .files, files: [u.path], date: d)
+                }
+            }
+        }
+    }
+
+    private func watchDesktop() {
+        guard desktopWatch == nil else { return }
+        let fd = Darwin.open(Self.desktopURL.path, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .delete], queue: .main)
+        src.setEventHandler { [weak self] in self?.loadDesktop() }
+        src.setCancelHandler { Darwin.close(fd) }
+        src.resume()
+        desktopWatch = src
+    }
+
+    func trash(_ item: ClipItem) {
+        guard let u = fileURL(item) else { return }
+        NSWorkspace.shared.recycle([u]) { [weak self] _, _ in self?.loadDesktop() }
     }
 
     func show(search: Bool, for seconds: TimeInterval? = nil) {
@@ -86,6 +154,7 @@ final class Clothesline: NSObject, ObservableObject {
                 case 36, 76: self.copySelected(); return nil
                 case 123: self.move(-1); return nil
                 case 124: self.move(1); return nil
+                case 48: self.select(self.tab == .recents ? .desktop : .recents); return nil
                 default: return e
                 }
             }
@@ -220,6 +289,22 @@ struct ClotheslineView: View {
 
     var body: some View {
         HStack(spacing: 0) {
+            VStack(spacing: 4) {
+                ForEach(Clothesline.Tab.allCases) { t in
+                    Button { line.select(t) } label: {
+                        Label(t.title, systemImage: t.symbol)
+                            .font(.system(size: 12, weight: .medium))
+                            .frame(width: 96, height: 30, alignment: .leading)
+                            .padding(.leading, 10)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(line.tab == t ? Color.accentColor.opacity(0.22) : .clear))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(line.tab == t ? Color.primary : Color.secondary)
+                }
+            }
+            .padding(.leading, 12)
+            Divider().padding(.vertical, 18).padding(.leading, 10)
             if line.searching {
                 TextField("Search", text: $line.query)
                     .textFieldStyle(.roundedBorder)
@@ -237,7 +322,8 @@ struct ClotheslineView: View {
                             RecentCard(item: item, line: line, selected: i == line.selected).id(item.id)
                         }
                         if items.isEmpty {
-                            Text(line.query.isEmpty ? "Screenshots and things you copy show up here" : "No matches")
+                            Text(!line.query.isEmpty ? "No matches"
+                                 : line.tab == .desktop ? "Your Desktop is empty" : "Screenshots and things you copy show up here")
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -289,9 +375,14 @@ struct RecentCard: View {
                 Button("Copy") { line.copy(item) }
                 if item.kind == .capture || item.kind == .image { Button("Mark Up…") { line.markup(item) } }
                 if let u = line.fileURL(item) { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([u]) } }
-                Button(item.pinned ? "Unpin" : "Pin") { ClipboardManager.shared.togglePin(item) }
-                Divider()
-                Button("Remove") { ClipboardManager.shared.delete(item) }
+                if line.tab == .desktop {
+                    Divider()
+                    Button("Move to Trash") { line.trash(item) }
+                } else {
+                    Button(item.pinned ? "Unpin" : "Pin") { ClipboardManager.shared.togglePin(item) }
+                    Divider()
+                    Button("Remove") { ClipboardManager.shared.delete(item) }
+                }
             }
             .help(item.preview)
             .task(id: item.id) { await loadThumb() }
@@ -321,6 +412,13 @@ struct RecentCard: View {
             }
             .frame(width: 140, height: 96)
             .clipped()
+            .overlay(alignment: .bottom) {
+                if line.tab == .desktop, let name = item.files?.first.map({ ($0 as NSString).lastPathComponent }) {
+                    Text(name).font(.system(size: 10, weight: .medium)).lineLimit(1).truncationMode(.middle)
+                        .foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 3)
+                        .frame(maxWidth: .infinity).background(.black.opacity(0.5))
+                }
+            }
         }
     }
 

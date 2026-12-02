@@ -571,7 +571,7 @@ struct SettingsData: Codable, Equatable {
     /// Quick Menu wheel, clockwise from the top
     var wheel: [ActionKind] = Defaults.wheel
     var tools = ToolSettings()
-    var layoutVersion = 7
+    var layoutVersion = 8
     var lightRed = 0.0, lightGreen = 0.35, lightBlue = 1.0
 
     init() {}
@@ -643,6 +643,8 @@ struct SettingsData: Codable, Equatable {
             }
             layoutVersion = 7
         }
+        // 4.1: clean desktop; your desktop files live in the Desktop tab of Recents instead
+        if layoutVersion < 8 { tools.hideDesktopIcons = true; layoutVersion = 8 }
     }
 }
 

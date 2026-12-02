@@ -847,6 +847,8 @@ struct IslandView: View {
                     ForEach(clipboard.items.prefix(5)) { item in IslandRecentTile(item: item) }
                     Button { island.toggleExpanded(); Clothesline.shared.toggle() } label: { Image(systemName: "ellipsis") }
                         .buttonStyle(IslandPill()).help("All recents")
+                    Button { island.toggleExpanded(); Clothesline.shared.toggle(.desktop) } label: { Image(systemName: "menubar.dock.rectangle") }
+                        .buttonStyle(IslandPill()).help("Desktop files")
                 }
             }
             if !island.shelf.isEmpty { shelfRow }

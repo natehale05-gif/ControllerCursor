@@ -75,11 +75,15 @@ struct ClipboardPane: View {
                 Toggle("Add new screenshots and recordings to Recents", isOn: $settings.data.tools.clotheslineCaptures)
                 Toggle("Show Recents for a moment after a screenshot", isOn: $settings.data.tools.clotheslineAutoShow)
                 Toggle("Hide macOS's floating screenshot thumbnail", isOn: $settings.data.tools.hideScreenshotThumbnail)
-                Button("Show Recents") { Clothesline.shared.toggle() }
+                Toggle("Hide the files on my desktop", isOn: $settings.data.tools.hideDesktopIcons)
+                HStack {
+                    Button("Show Recents") { Clothesline.shared.toggle() }
+                    Button("Show Desktop Files") { Clothesline.shared.toggle(.desktop) }
+                }
             } header: {
                 Text("Recents")
             } footer: {
-                Text("⌃⌥T shows Recents under the menu bar: your screenshots, recordings and things you copy. Drag any of them into an app or folder. Double-click opens, right-click for more. ⌃⌥F searches, including words inside screenshots.")
+                Text("⌃⌥T shows Recents under the menu bar: your screenshots, recordings and things you copy. Drag any of them into an app or folder. Double-click opens, right-click for more. ⌃⌥F searches, including words inside screenshots. ⌃⌥D opens the Desktop tab: everything on your desktop, even with the icons hidden. Tab key or L1/R1 switches tabs.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {

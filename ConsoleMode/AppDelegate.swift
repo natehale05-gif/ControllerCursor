@@ -164,6 +164,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         controllers.applyGyro()
         if startedTools {
             applyScreenshotThumbnail()
+        applyDesktopIcons()
+            applyDesktopIcons()
             // The Console Mode icon can live in the island instead (only when the island is on)
             statusItem?.isVisible = !(d.tools.hideConsoleModeIcon && d.tools.islandEnabled && DynamicIsland.shared.screen != nil)
             WallpaperManager.shared.settingsChanged()
@@ -383,6 +385,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         ClipboardManager.shared.onNewCapture = { Clothesline.shared.newCapture() }
         Clothesline.shared.onVisibilityChange = { DynamicIsland.shared.suspend($0) }
         HotKeys.shared.register(key: kVK_ANSI_T, option: true, control: true) { Clothesline.shared.toggle() }
+        HotKeys.shared.register(key: kVK_ANSI_D, option: true, control: true) { Clothesline.shared.toggle(.desktop) }
         HotKeys.shared.register(key: kVK_ANSI_F, option: true, control: true) { Clothesline.shared.show(search: true) }
         HotKeys.shared.register(key: kVK_RightArrow, command: true, option: true, control: true) { WallpaperManager.shared.next(on: NSScreen.withPointer) }
         HotKeys.shared.register(key: kVK_LeftArrow, command: true, option: true, control: true) { WallpaperManager.shared.previous(on: NSScreen.withPointer) }
@@ -476,6 +479,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
 
     @objc private func toggleMicFromMenu() { SoundManager.shared.toggleMic() }
     @objc private func menuClothesline() { Clothesline.shared.toggle() }
+    @objc private func menuDesktopFiles() { Clothesline.shared.toggle(.desktop) }
     @objc private func menuStudio() { Studio.shared.open() }
 
     /// The Console Mode menu, opened from the island (for when its menu bar icon is hidden)
@@ -487,6 +491,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
     }
 
     private var thumbnailApplied: Bool?
+    private var desktopIconsApplied: Bool?
+
+    /// Hides (or shows) the files on the desktop. They stay in the Desktop tab of Recents.
+    private func applyDesktopIcons() {
+        let hide = settings.data.tools.hideDesktopIcons
+        guard hide != desktopIconsApplied else { return }
+        desktopIconsApplied = hide
+        DispatchQueue.global(qos: .utility).async {
+            func run(_ path: String, _ args: [String]) -> String {
+                let p = Process(), pipe = Pipe()
+                p.executableURL = URL(fileURLWithPath: path); p.arguments = args; p.standardOutput = pipe; p.standardError = Pipe()
+                try? p.run(); p.waitUntilExit()
+                return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            }
+            let current = run("/usr/bin/defaults", ["read", "com.apple.finder", "CreateDesktop"])
+            let isHidden = current == "0" || current.lowercased() == "false"
+            // Already right (e.g. at launch): leave Finder alone so it doesn't flicker
+            if isHidden == hide { return }
+            _ = run("/usr/bin/defaults", ["write", "com.apple.finder", "CreateDesktop", "-bool", hide ? "false" : "true"])
+            _ = run("/usr/bin/killall", ["Finder"])
+        }
+    }
 
     /// Optionally hide macOS's floating screenshot thumbnail, so screenshots go straight to the line
     private func applyScreenshotThumbnail() {
@@ -705,6 +732,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         // Recents uses the normal cursor: point, hold ✕ and move to drag, let go to drop. Only ○ closes it.
         if Clothesline.shared.ownsController, button == .circle {
             if down { Clothesline.shared.hide() }
+            return true
+        }
+        if Clothesline.shared.ownsController, button == .l1 || button == .r1 {
+            if down { Clothesline.shared.select(button == .l1 ? .recents : .desktop) }
             return true
         }
         // Island open: buttons are shortcuts, except when the pointer is on it, where ✕ just clicks
@@ -986,6 +1017,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
 
         // Tools, with their real shortcuts shown the macOS way
         menu.addItem(item("Recents", #selector(menuClothesline), symbol: "clock.arrow.circlepath", key: "t", mods: [.control, .option]))
+        menu.addItem(item("Desktop Files", #selector(menuDesktopFiles), symbol: "menubar.dock.rectangle", key: "d", mods: [.control, .option]))
         menu.addItem(item("Clipboard History", #selector(menuClipboard), symbol: "doc.on.clipboard", key: "v", mods: [.control, .command]))
         menu.addItem(item("Window Switcher", #selector(menuSwitcher), symbol: "rectangle.on.rectangle", key: "\t", mods: [.option]))
         menu.addItem(item(Teleprompter.shared.isVisible ? "Close Teleprompter" : "Teleprompter", #selector(menuPrompter),

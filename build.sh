@@ -25,8 +25,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleIdentifier</key><string>com.nate.consolemode</string>
   <key>CFBundleExecutable</key><string>ConsoleMode</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>4.0.10</string>
-  <key>CFBundleVersion</key><string>42</string>
+  <key>CFBundleShortVersionString</key><string>4.1.0</string>
+  <key>CFBundleVersion</key><string>43</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
   <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -37,6 +37,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>NSAppleEventsUsageDescription</key><string>Console Mode shows what Music or Spotify is playing and controls appearance settings.</string>
   <key>NSLocationUsageDescription</key><string>The Dynamic Island shows the weather where you are.</string>
   <key>NSLocationWhenInUseUsageDescription</key><string>The Dynamic Island shows the weather where you are.</string>
+  <key>NSDesktopFolderUsageDescription</key><string>Console Mode shows the files on your desktop in Recents, so you can drag them out even with the icons hidden.</string>
   <key>NSMicrophoneUsageDescription</key><string>Console Mode listens while you hold the voice-typing button, so you can talk instead of typing.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Console Mode turns what you say into text with Apple's speech recognition.</string>
   <key>NSHumanReadableCopyright</key><string>Console Mode</string>
