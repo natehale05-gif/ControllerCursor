@@ -842,15 +842,12 @@ struct IslandView: View {
                     ForEach([1, 5, 10, 25], id: \.self) { m in Button("\(m)m") { island.startTimer(minutes: m) }.buttonStyle(IslandPill()) }
                 }
             }
-            if let item = clipboard.items.first {
+            // Recents: the latest screenshots and copies, ready to drag out
+            if !clipboard.items.isEmpty {
                 HStack(spacing: 6) {
-                    Image(systemName: "doc.on.clipboard").foregroundStyle(.white.opacity(0.7))
-                    Button {
-                        ClipboardManager.shared.paste(item, into: NSWorkspace.shared.frontmostApplication)
-                    } label: { Text(item.preview).lineLimit(1).font(.system(size: 11)) }
-                    .buttonStyle(.plain).help("Paste")
-                    Spacer()
-                    Button("All") { island.toggleExpanded(); island.openClipboard() }.buttonStyle(IslandPill())
+                    ForEach(clipboard.items.prefix(5)) { item in IslandRecentTile(item: item) }
+                    Button { island.toggleExpanded(); Clothesline.shared.toggle() } label: { Image(systemName: "ellipsis") }
+                        .buttonStyle(IslandPill()).help("All recents")
                 }
             }
             if !island.shelf.isEmpty { shelfRow }
@@ -937,8 +934,6 @@ struct IslandView: View {
                 HStack(spacing: 6) {
                     Button { island.revealMenuBar() } label: { Label("Icons", systemImage: "menubar.rectangle") }
                         .buttonStyle(IslandPill()).help("Show the hidden menu bar icons")
-                    Button { island.toggleExpanded(); Clothesline.shared.toggle() } label: { Label("Recents", systemImage: "clock.arrow.circlepath") }
-                        .buttonStyle(IslandPill()).help("Screenshots and clipboard")
                     Button { island.showAppMenu() } label: { Image(systemName: "gamecontroller.fill") }
                         .buttonStyle(IslandPill()).help("Console Mode menu")
                 }
@@ -967,6 +962,42 @@ struct IslandView: View {
     private func clock(_ t: Double) -> String {
         let s = max(0, Int(t))
         return String(format: "%d:%02d", s / 60, s % 60)
+    }
+}
+
+/// A small recent item in the island: drag it into any app or folder
+struct IslandRecentTile: View {
+    let item: ClipItem
+    @State private var thumb: NSImage?
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.12))
+            if let thumb { Image(nsImage: thumb).resizable().scaledToFill() }
+            else {
+                Image(systemName: item.link != nil ? "link" : item.kind == .text ? "text.alignleft" : "doc")
+                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.75))
+            }
+        }
+        .frame(width: 34, height: 26)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .help(item.preview)
+        .onDrag {
+            if let u = Clothesline.shared.fileURL(item), let p = NSItemProvider(contentsOf: u) { return p }
+            if let link = item.link { return NSItemProvider(object: link as NSURL) }
+            return NSItemProvider(object: (item.text ?? "") as NSString)
+        }
+        .task(id: item.id) {
+            if item.kind == .image { thumb = ClipboardManager.shared.image(item); return }
+            guard item.kind == .capture, !item.isRecording, let u = item.captureURL else { return }
+            thumb = await Task.detached {
+                guard let src = CGImageSourceCreateWithURL(u as CFURL, nil),
+                      let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                                                            kCGImageSourceThumbnailMaxPixelSize: 120] as CFDictionary)
+                else { return nil }
+                return NSImage(cgImage: cg, size: .zero)
+            }.value
+        }
     }
 }
 
