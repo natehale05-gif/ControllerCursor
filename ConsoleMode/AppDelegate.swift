@@ -444,6 +444,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         case .micMute: SoundManager.shared.toggleMic()
         case .teleprompter: Teleprompter.shared.toggle()
         case .clothesline: Clothesline.shared.toggle()
+        case .studio: Studio.shared.open()
         case .nextWallpaper: WallpaperManager.shared.next(on: NSScreen.withPointer)
         case .dynamicIsland:
             if DynamicIsland.shared.screen == nil {
@@ -476,6 +477,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
     @objc private func toggleMicFromMenu() { SoundManager.shared.toggleMic() }
     @objc private func menuRevealIcons() { MenuBarHider.shared.reveal() }
     @objc private func menuClothesline() { Clothesline.shared.toggle() }
+    @objc private func menuStudio() { Studio.shared.open() }
 
     /// The Console Mode menu, opened from the island (for when its menu bar icon is hidden)
     private func showMenuAtIsland() {
@@ -968,6 +970,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         tools.addItem(item(Teleprompter.shared.isVisible ? "Close Teleprompter" : "Teleprompter            ⌃⌥⌘P", #selector(menuPrompter)))
         tools.addItem(item("Dynamic Island", #selector(menuIsland)))
         tools.addItem(item("Clothesline              ⌃⌥T", #selector(menuClothesline)))
+        tools.addItem(item("Studio (record iPhone / iPad)", #selector(menuStudio)))
         if settings.data.tools.menuBarHider { tools.addItem(item("Show Hidden Menu Bar Icons", #selector(menuRevealIcons))) }
         toolsItem.submenu = tools
         menu.addItem(toolsItem)

@@ -8,7 +8,7 @@ for arch in arm64 x86_64; do
   xcrun swiftc -O -swift-version 5 -target "$arch-apple-macos13.0" \
     -framework AppKit -framework SwiftUI -framework GameController -framework CoreHaptics \
     -framework ServiceManagement -framework Combine -framework Speech -framework AVFoundation \
-    -framework ApplicationServices -framework Carbon -framework CoreWLAN -framework IOKit -framework UniformTypeIdentifiers -framework CoreAudio -framework AudioToolbox -framework PDFKit -framework Quartz -framework ScreenCaptureKit -framework ImageIO -framework EventKit -framework CoreLocation -framework Vision -framework QuickLookThumbnailing -framework CoreImage \
+    -framework ApplicationServices -framework Carbon -framework CoreWLAN -framework IOKit -framework UniformTypeIdentifiers -framework CoreAudio -framework AudioToolbox -framework PDFKit -framework Quartz -framework ScreenCaptureKit -framework ImageIO -framework EventKit -framework CoreLocation -framework Vision -framework QuickLookThumbnailing -framework CoreImage -framework CoreMediaIO \
     -o "build/ConsoleMode-$arch" ConsoleMode/*.swift
 done
 lipo -create build/ConsoleMode-arm64 build/ConsoleMode-x86_64 -output "$APP/Contents/MacOS/ConsoleMode"
@@ -25,8 +25,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleIdentifier</key><string>com.nate.consolemode</string>
   <key>CFBundleExecutable</key><string>ConsoleMode</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>3.9</string>
-  <key>CFBundleVersion</key><string>31</string>
+  <key>CFBundleShortVersionString</key><string>4.0</string>
+  <key>CFBundleVersion</key><string>32</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
   <key>CFBundleIconFile</key><string>AppIcon</string>

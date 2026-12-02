@@ -194,7 +194,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
     case windowNextDisplay
     case controlCenter, powerMenu, lockScreen, sleepMac, displaySleep, runShortcut
     case seekBack, seekForward, captions, videoFullScreen
-    case clipboardHistory, pastePlainText, windowSwitcher, micMute, teleprompter, dynamicIsland, clothesline, nextWallpaper
+    case clipboardHistory, pastePlainText, windowSwitcher, micMute, teleprompter, dynamicIsland, clothesline, nextWallpaper, studio
     // Leave it to macOS (PS / Create buttons)
     case appleDefault
     // Custom
@@ -295,6 +295,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .dynamicIsland: return "Dynamic Island"
         case .clothesline: return "Clothesline (screenshots & clipboard)"
         case .nextWallpaper: return "Next Wallpaper"
+        case .studio: return "Studio (record iPhone / iPad demos)"
         case .appleDefault: return "Apple Default"
         case .shortcut: return "Custom Shortcut…"
         }
@@ -309,7 +310,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         ("Windows", [.snapLeft, .snapRight, .snapFill, .snapCenter, .snapTopLeft, .snapTopRight,
                      .snapBottomLeft, .snapBottomRight, .windowNextDisplay]),
         ("System", [.controlCenter, .powerMenu, .lockScreen, .sleepMac, .displaySleep, .runShortcut]),
-        ("Tools", [.clipboardHistory, .clothesline, .pastePlainText, .windowSwitcher, .micMute, .teleprompter, .dynamicIsland, .nextWallpaper]),
+        ("Tools", [.clipboardHistory, .clothesline, .pastePlainText, .windowSwitcher, .micMute, .teleprompter, .dynamicIsland, .nextWallpaper, .studio]),
         ("Video", [.seekBack, .seekForward, .captions, .videoFullScreen]),
         ("Keys", [.escape, .enter, .delete, .tab, .space, .arrowUp, .arrowDown, .arrowLeft, .arrowRight,
                   .pageUp, .pageDown]),
@@ -429,6 +430,7 @@ enum ActionKind: String, Codable, CaseIterable, Identifiable {
         case .dynamicIsland: return "capsule.fill"
         case .clothesline: return "photo.on.rectangle.angled"
         case .nextWallpaper: return "photo.fill"
+        case .studio: return "video.badge.waveform"
         default: return "circle.grid.cross"
         }
     }
