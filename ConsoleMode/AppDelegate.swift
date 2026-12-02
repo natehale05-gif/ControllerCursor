@@ -480,7 +480,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
     /// The Console Mode menu, opened from the island (for when its menu bar icon is hidden)
     private func showMenuAtIsland() {
         DynamicIsland.shared.toggleExpanded()
-        refreshMenu()
+        rebuildMenu()
         guard let menu = statusItem.menu, let s = DynamicIsland.shared.screen else { return }
         menu.popUp(positioning: nil, at: NSPoint(x: s.frame.midX - 100, y: s.frame.maxY - DynamicIsland.shared.notchSize.height - 4), in: nil)
     }
