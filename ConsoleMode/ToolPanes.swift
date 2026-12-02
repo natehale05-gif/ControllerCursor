@@ -79,7 +79,7 @@ struct ClipboardPane: View {
             } header: {
                 Text("Recents")
             } footer: {
-                Text("⌃⌥T shows Recents under the menu bar: your screenshots, recordings and everything you copy. ⌃⌥F searches it, including words inside screenshots. Click to copy, double-click to open, drag into an app or folder, right-click to mark up, pin or remove.")
+                Text("⌃⌥T shows Recents under the menu bar: your screenshots, recordings and things you copy. Drag any of them into an app or folder. Double-click opens, right-click for more. ⌃⌥F searches, including words inside screenshots.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
