@@ -321,17 +321,24 @@ final class Optimizer: ObservableObject {
               let src = CGImageSourceCreateWithData(raw as CFData, nil),
               let img = CGImageSourceCreateImageAtIndex(src, 0, nil), !Self.hasAlpha(img) else { return }
         let q = tools.imageQuality
+        let rawCount = raw.count
         queue.async { [weak self] in
-            guard let self, let jpeg = self.encodeImage(img, as: .jpeg, quality: q), jpeg.count < raw.count else { return }
-            DispatchQueue.main.async {
-                guard pb.changeCount == change else { return }   // something else was copied meanwhile
-                pb.clearContents()
-                pb.setData(jpeg, forType: NSPasteboard.PasteboardType(UTType.jpeg.identifier))
-                ClipboardManager.shared.markOwnChange()
-                let saved = Int((1 - Double(jpeg.count) / Double(raw.count)) * 100)
-                if saved > 10 { self.report("Copied image \(saved)% smaller", Self.mb(Int64(jpeg.count))) }
-            }
+            guard let self else { return }
+            guard let jpeg: Data = self.encodeImage(img, as: .jpeg, quality: q), jpeg.count < rawCount else { return }
+            DispatchQueue.main.async { self.finishClipboardImage(jpeg, rawCount: rawCount, change: change) }
         }
+    }
+
+    /// Puts the smaller copy back, unless something else was copied meanwhile
+    private func finishClipboardImage(_ jpeg: Data, rawCount: Int, change: Int) {
+        let pb = NSPasteboard.general
+        guard pb.changeCount == change else { return }
+        pb.clearContents()
+        pb.setData(jpeg, forType: NSPasteboard.PasteboardType(UTType.jpeg.identifier))
+        ClipboardManager.shared.markOwnChange()
+        let ratio: Double = Double(jpeg.count) / Double(rawCount)
+        let saved = Int((1 - ratio) * 100)
+        if saved > 10 { report("Copied image \(saved)% smaller", Self.mb(Int64(jpeg.count))) }
     }
 
     // MARK: PDF
