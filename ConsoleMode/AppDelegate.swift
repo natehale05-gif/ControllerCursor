@@ -969,7 +969,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         tools.addItem(item("Window Switcher          ⌥⇥", #selector(menuSwitcher)))
         tools.addItem(item(Teleprompter.shared.isVisible ? "Close Teleprompter" : "Teleprompter            ⌃⌥⌘P", #selector(menuPrompter)))
         tools.addItem(item("Dynamic Island", #selector(menuIsland)))
-        tools.addItem(item("Clothesline              ⌃⌥T", #selector(menuClothesline)))
+        tools.addItem(item("Recents                  ⌃⌥T", #selector(menuClothesline)))
         tools.addItem(item("Studio (record iPhone / iPad)", #selector(menuStudio)))
         if settings.data.tools.menuBarHider { tools.addItem(item("Show Hidden Menu Bar Icons", #selector(menuRevealIcons))) }
         toolsItem.submenu = tools

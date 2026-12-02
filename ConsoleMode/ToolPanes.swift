@@ -72,14 +72,14 @@ struct ClipboardPane: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
-                Toggle("Hang new screenshots and recordings on the line", isOn: $settings.data.tools.clotheslineCaptures)
-                Toggle("Drop the line down for a moment after a screenshot", isOn: $settings.data.tools.clotheslineAutoShow)
+                Toggle("Add new screenshots and recordings to Recents", isOn: $settings.data.tools.clotheslineCaptures)
+                Toggle("Show Recents for a moment after a screenshot", isOn: $settings.data.tools.clotheslineAutoShow)
                 Toggle("Hide macOS's floating screenshot thumbnail", isOn: $settings.data.tools.hideScreenshotThumbnail)
-                Button("Show the Line") { Clothesline.shared.toggle() }
+                Button("Show Recents") { Clothesline.shared.toggle() }
             } header: {
-                Text("Clothesline")
+                Text("Recents")
             } footer: {
-                Text("⌃⌥T shows the line under the menu bar with your screenshots, recordings and everything you copy. ⌃⌥F searches it, including words inside screenshots. Click to copy, double-click to open, drag into an app or folder, right-click to mark up, pin or remove.")
+                Text("⌃⌥T shows Recents under the menu bar: your screenshots, recordings and everything you copy. ⌃⌥F searches it, including words inside screenshots. Click to copy, double-click to open, drag into an app or folder, right-click to mark up, pin or remove.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {

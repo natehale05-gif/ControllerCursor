@@ -466,7 +466,7 @@ struct StudioView: View {
                         .keyboardShortcut("s", modifiers: [.command, .shift])
                     Button("Trim Last Recording…") { studio.trimLast() }
                 } footer: {
-                    Text("Recordings go to Movies; screenshots hang on the clothesline. Switch layouts and zoom while recording. Trim in QuickTime Player (Edit → Trim).")
+                    Text("Recordings go to Movies; screenshots show up in Recents. Switch layouts and zoom while recording. Trim in QuickTime Player (Edit → Trim).")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

@@ -26,7 +26,7 @@ enum Pane: String, CaseIterable, Identifiable {
         case .display: return "Screen Size & Keyboard"
         case .games: return "Games"
         case .sound: return "Sound"
-        case .clipboard: return "Clipboard & Line"
+        case .clipboard: return "Clipboard & Recents"
         case .monitor: return "System"
         case .prompter: return "Teleprompter"
         case .optimizer: return "Optimizer"

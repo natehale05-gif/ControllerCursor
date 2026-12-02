@@ -2,8 +2,8 @@ import AppKit
 import QuickLookThumbnailing
 import SwiftUI
 
-/// Screenshots, recordings and everything you copy, hung on a line under the menu bar.
-/// It's the same history as the clipboard panel, shown as a line you can grab things from.
+/// Recents: screenshots, recordings and everything you copy, in a clean strip under the menu bar.
+/// It's the same history as the clipboard panel, shown as cards you can grab things from.
 final class Clothesline: NSObject, ObservableObject {
     static let shared = Clothesline()
 
@@ -11,6 +11,30 @@ final class Clothesline: NSObject, ObservableObject {
     @Published var searching = false
     @Published var selected = 0
     @Published var hovering = false
+    @Published var filter: Filter = .all
+
+    enum Filter: String, CaseIterable, Identifiable {
+        case all, captures, text, links, files
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .all: return "All"
+            case .captures: return "Screenshots"
+            case .text: return "Text"
+            case .links: return "Links"
+            case .files: return "Files"
+            }
+        }
+        func includes(_ i: ClipItem) -> Bool {
+            switch self {
+            case .all: return true
+            case .captures: return i.kind == .capture || i.kind == .image
+            case .text: return i.kind == .text && i.link == nil
+            case .links: return i.link != nil
+            case .files: return i.kind == .files
+            }
+        }
+    }
     private var panel: NSPanel?
     private var hideWork: DispatchWorkItem?
     private var keyMonitor: Any?
@@ -20,7 +44,7 @@ final class Clothesline: NSObject, ObservableObject {
 
     var items: [ClipItem] {
         let all = ClipboardManager.shared.items
-        let ordered = all.filter(\.pinned) + all.filter { !$0.pinned }
+        let ordered = (all.filter(\.pinned) + all.filter { !$0.pinned }).filter { filter.includes($0) }
         return query.isEmpty ? ordered : ordered.filter { $0.matches(query) }
     }
 
@@ -36,7 +60,7 @@ final class Clothesline: NSObject, ObservableObject {
         let p = panel ?? makePanel()
         panel = p
         guard let screen = NSScreen.withPointer else { return }
-        let h: CGFloat = 190
+        let h: CGFloat = 178
         let top = screen.visibleFrame.maxY
         p.setFrame(NSRect(x: screen.frame.minX, y: top - h, width: screen.frame.width, height: h), display: true)
         if !p.isVisible {
@@ -96,7 +120,7 @@ final class Clothesline: NSObject, ObservableObject {
         return p
     }
 
-    /// A new screenshot: drop the line for a moment so you can grab it
+    /// A new screenshot: show Recents for a moment so you can grab it
     func newCapture() {
         guard AppSettings.shared.data.tools.clotheslineAutoShow else { return }
         show(search: false, for: 4)
@@ -186,104 +210,117 @@ struct ClotheslineView: View {
     @FocusState private var searchFocused: Bool
 
     var body: some View {
-        ZStack(alignment: .top) {
-            LinearGradient(colors: [.black.opacity(0.55), .black.opacity(0)], startPoint: .top, endPoint: .bottom)
-                .allowsHitTesting(false)
-            // The line itself
-            Rope().stroke(Color.white.opacity(0.55), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-                .frame(height: 30)
-                .padding(.top, 14)
-                .allowsHitTesting(false)
-            HStack(alignment: .top, spacing: 0) {
-                if line.searching || !line.query.isEmpty {
-                    HStack {
-                        Image(systemName: "magnifyingglass")
-                        TextField("Find on the line", text: $line.query)
-                            .textFieldStyle(.plain)
-                            .focused($searchFocused)
-                            .onChange(of: line.query) { _ in line.selected = 0 }
-                    }
-                    .padding(8)
-                    .frame(width: 210)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(.ultraThinMaterial))
-                    .padding(.leading, 16).padding(.top, 40)
-                    .onAppear { searchFocused = true }
+        VStack(spacing: 10) {
+            // Header: search and type filters
+            HStack(spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Search, including text in screenshots", text: $line.query)
+                        .textFieldStyle(.plain)
+                        .focused($searchFocused)
+                        .onChange(of: line.query) { _ in line.selected = 0 }
                 }
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(alignment: .top, spacing: 18) {
-                            let items = line.items
-                            ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
-                                HangingCard(item: item, line: line, selected: i == line.selected, tilt: Double((i * 37) % 7) - 3)
-                                    .id(item.id)
-                            }
-                            if items.isEmpty {
-                                Text(line.query.isEmpty ? "Take a screenshot or copy something and it hangs here." : "Nothing matches")
-                                    .foregroundStyle(.white.opacity(0.7)).padding(.top, 60)
-                            }
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .frame(width: 280)
+                .background(Capsule().fill(Color.primary.opacity(0.07)))
+                ForEach(Clothesline.Filter.allCases) { f in
+                    Button(f.title) { line.filter = f; line.selected = 0 }
+                        .buttonStyle(FilterChip(on: line.filter == f))
+                }
+                Spacer()
+                Text("Click to copy · double-click to open · drag anywhere")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button { line.hide() } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.borderless).help("Close (Esc)")
+            }
+            .padding(.horizontal, 18)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 12) {
+                        let items = line.items
+                        ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                            RecentCard(item: item, line: line, selected: i == line.selected).id(item.id)
                         }
-                        .padding(.horizontal, 24)
-                        .padding(.top, 18)
+                        if items.isEmpty {
+                            Text(line.query.isEmpty ? "Screenshots, recordings and things you copy show up here." : "No matches")
+                                .foregroundStyle(.secondary).frame(height: 110).padding(.leading, 8)
+                        }
                     }
-                    .onChange(of: line.selected) { s in
-                        let i = line.items
-                        if i.indices.contains(s) { withAnimation { proxy.scrollTo(i[s].id, anchor: .center) } }
-                    }
+                    .padding(.horizontal, 18)
+                }
+                .onChange(of: line.selected) { s in
+                    let i = line.items
+                    if i.indices.contains(s) { withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(i[s].id, anchor: .center) } }
                 }
             }
         }
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(VisualEffect())
+        .overlay(alignment: .bottom) { Divider() }
+        .onAppear { if line.searching { searchFocused = true } }
+        .onChange(of: line.searching) { s in if s { searchFocused = true } }
         .onHover { h in
             line.hovering = h
-            if !h, !line.searching { line.scheduleHide(after: 1.5) }
+            if !h, !line.searching, line.query.isEmpty { line.scheduleHide(after: 1.5) }
         }
     }
 }
 
-struct Rope: Shape {
-    func path(in r: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: r.minX, y: r.minY + 4))
-        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY + 4), control: CGPoint(x: r.midX, y: r.maxY + 10))
-        return p
+struct FilterChip: ButtonStyle {
+    let on: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12, weight: .medium))
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .foregroundStyle(on ? Color.white : Color.primary)
+            .background(Capsule().fill(on ? Color.accentColor : Color.primary.opacity(configuration.isPressed ? 0.14 : 0.07)))
     }
 }
 
-/// One item pegged to the line
-struct HangingCard: View {
+/// One item in Recents
+struct RecentCard: View {
     let item: ClipItem
     @ObservedObject var line: Clothesline
     let selected: Bool
-    let tilt: Double
     @State private var thumb: NSImage?
     @State private var hover = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Clothes peg
-            RoundedRectangle(cornerRadius: 2).fill(Color(white: 0.85)).frame(width: 8, height: 16)
-                .shadow(radius: 1)
-                .zIndex(1)
+        VStack(alignment: .leading, spacing: 5) {
             content
-                .frame(width: 150, height: 110)
-                .background(RoundedRectangle(cornerRadius: 6).fill(background))
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Color.accentColor : .white.opacity(0.25), lineWidth: selected ? 3 : 1))
+                .frame(width: 160, height: 100)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.06)))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.1),
+                                                                          lineWidth: selected ? 2.5 : 1))
                 .overlay(alignment: .topTrailing) {
-                    if item.pinned { Image(systemName: "pin.fill").foregroundStyle(.orange).padding(5) }
+                    if item.pinned {
+                        Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(.white)
+                            .padding(4).background(Circle().fill(Color.orange)).padding(5)
+                    }
                 }
                 .overlay(alignment: .topLeading) {
                     if hover {
                         Button { ClipboardManager.shared.delete(item) } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(.white, .black.opacity(0.6))
-                        }.buttonStyle(.plain).padding(4)
+                            Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette)
+                                .foregroundStyle(.white, Color.black.opacity(0.55))
+                        }.buttonStyle(.plain).padding(5).help("Remove")
                     }
                 }
-                .padding(.top, -6)
-                .shadow(color: .black.opacity(0.35), radius: 6, y: 4)
+                .shadow(color: .black.opacity(hover ? 0.2 : 0.08), radius: hover ? 8 : 3, y: 2)
+            HStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 9))
+                Text(caption).lineLimit(1)
+                Spacer(minLength: 0)
+                Text(item.date, format: .relative(presentation: .numeric, unitsStyle: .narrow))
+            }
+            .font(.system(size: 10))
+            .foregroundStyle(.secondary)
+            .frame(width: 160)
         }
-        .rotationEffect(.degrees(hover ? 0 : tilt), anchor: .top)
-        .scaleEffect(hover ? 1.06 : 1, anchor: .top)
-        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: hover)
+        .scaleEffect(hover ? 1.03 : 1)
+        .animation(.easeOut(duration: 0.15), value: hover)
         .onHover { hover = $0 }
         .onTapGesture(count: 2) { line.open(item) }
         .onTapGesture { line.copy(item) }
@@ -301,38 +338,51 @@ struct HangingCard: View {
         .task(id: item.id) { await loadThumb() }
     }
 
-    private var background: Color {
-        if item.kind == .text { return item.link != nil ? Color(white: 0.16) : Color(red: 1, green: 0.95, blue: 0.7) }
-        return Color(white: 0.12)
+    private var icon: String {
+        switch item.kind {
+        case .capture: return item.isRecording ? "record.circle" : "camera.viewfinder"
+        case .image: return "photo"
+        case .files: return "doc"
+        case .text: return item.link != nil ? "link" : "text.alignleft"
+        }
+    }
+
+    private var caption: String {
+        switch item.kind {
+        case .capture: return item.isRecording ? "Recording" : "Screenshot"
+        case .image: return item.app ?? "Image"
+        case .files: return item.preview
+        case .text: return item.link?.host ?? (item.app ?? "Text")
+        }
     }
 
     @ViewBuilder private var content: some View {
         switch item.kind {
         case .text:
             if let link = item.link {
-                VStack(alignment: .leading, spacing: 6) {
-                    Image(systemName: "globe").font(.title2).foregroundStyle(.blue)
-                    Text(link.host ?? "").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                    Text(link.path.isEmpty ? "/" : link.path).font(.system(size: 10)).foregroundStyle(.white.opacity(0.6)).lineLimit(2)
+                VStack(alignment: .leading, spacing: 4) {
+                    Image(systemName: "globe").font(.system(size: 18)).foregroundStyle(.blue)
+                    Spacer(minLength: 0)
+                    Text(link.host ?? "").font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                    Text(link.path.isEmpty ? "/" : link.path).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else {
-                // A note, like a sheet from Notes
                 Text(item.text ?? "")
-                    .font(.system(size: 11, design: (item.text ?? "").contains("{") ? .monospaced : .default))
-                    .foregroundStyle(.black.opacity(0.85))
-                    .lineLimit(7)
-                    .padding(9).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .font(.system(size: 11))
+                    .lineLimit(6)
+                    .padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         case .image, .capture, .files:
             ZStack {
                 if let thumb { Image(nsImage: thumb).resizable().scaledToFill() }
-                else { Image(systemName: item.kind == .files ? "doc.fill" : "photo").font(.largeTitle).foregroundStyle(.white.opacity(0.5)) }
+                else { Image(systemName: icon).font(.system(size: 26)).foregroundStyle(.secondary) }
                 if item.isRecording {
-                    Image(systemName: "play.circle.fill").font(.system(size: 34)).foregroundStyle(.white, .black.opacity(0.5))
+                    Image(systemName: "play.fill").font(.system(size: 14)).foregroundStyle(.white)
+                        .padding(10).background(Circle().fill(.black.opacity(0.45)))
                 }
             }
-            .frame(width: 150, height: 110)
+            .frame(width: 160, height: 100)
             .clipped()
         }
     }
@@ -345,7 +395,7 @@ struct HangingCard: View {
     private func loadThumb() async {
         if item.kind == .image { thumb = ClipboardManager.shared.image(item); return }
         guard let u = line.fileURL(item) else { return }
-        let req = QLThumbnailGenerator.Request(fileAt: u, size: CGSize(width: 300, height: 220), scale: 2, representationTypes: .thumbnail)
+        let req = QLThumbnailGenerator.Request(fileAt: u, size: CGSize(width: 320, height: 200), scale: 2, representationTypes: .thumbnail)
         if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: req) { thumb = rep.nsImage }
     }
 }

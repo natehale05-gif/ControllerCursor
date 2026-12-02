@@ -926,8 +926,8 @@ struct IslandView: View {
                 HStack(spacing: 6) {
                     Button { island.revealMenuBar() } label: { Label("Icons", systemImage: "menubar.rectangle") }
                         .buttonStyle(IslandPill()).help("Show the hidden menu bar icons")
-                    Button { island.toggleExpanded(); Clothesline.shared.toggle() } label: { Label("Line", systemImage: "photo.on.rectangle.angled") }
-                        .buttonStyle(IslandPill()).help("Screenshots and clipboard on the line")
+                    Button { island.toggleExpanded(); Clothesline.shared.toggle() } label: { Label("Recents", systemImage: "clock.arrow.circlepath") }
+                        .buttonStyle(IslandPill()).help("Screenshots and clipboard")
                     Button { island.showAppMenu() } label: { Image(systemName: "gamecontroller.fill") }
                         .buttonStyle(IslandPill()).help("Console Mode menu")
                 }
