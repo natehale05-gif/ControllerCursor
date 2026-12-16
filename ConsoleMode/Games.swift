@@ -25,7 +25,14 @@ enum GameDetector {
     static let notGames: Set<String> = ["com.apple.games", "com.apple.GameCenter", "com.apple.gamecenter", "com.apple.AppStore"]
 
     /// Cloud gaming in a browser tab
-    static let cloudSites = ["GeForce NOW", "Xbox Cloud Gaming", "Boosteroid", "Amazon Luna", "Shadow PC"]
+    static let cloudSites = ["GeForce NOW", "Xbox Cloud Gaming", "Boosteroid", "Amazon Luna"]
+
+    /// The tab title of a cloud gaming player (search results or articles that mention one don't count)
+    static func cloudSite(inTitle t: String) -> String? {
+        let title = t.trimmingCharacters(in: .whitespaces)
+        return cloudSites.first { title == $0 || title.hasPrefix($0 + " ") || title.hasSuffix("- " + $0) || title.hasSuffix("| " + $0)
+            || (title.hasPrefix("Play ") && title.contains($0)) }
+    }
 
     static func isGame(_ app: NSRunningApplication?, extra: [String]) -> Bool {
         guard let app else { return false }

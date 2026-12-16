@@ -804,6 +804,13 @@ struct ProfilesPane: View {
 // MARK: - Games
 
 struct GamesPane: View {
+    static func appName(_ key: String) -> String {
+        if key.hasPrefix("cloud:") { return String(key.dropFirst(6)) }
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: key) {
+            return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+        }
+        return key
+    }
     @ObservedObject var settings: AppSettings
     @ObservedObject var status: StatusModel
 
@@ -813,6 +820,17 @@ struct GamesPane: View {
                 Toggle("Step aside while a game is open", isOn: $settings.data.pauseInGames)
                 Text("Games read the controller directly, the way Apple designed it. While one is in front, Console Mode stops remapping buttons, hides the circle and puts the screen back to normal size. The PS button opens Apple's game overlay.")
                     .font(.caption).foregroundStyle(.secondary)
+                Text("Paused somewhere you don't want it? Hold L3 + R3 (press both sticks in) for a second, and Console Mode stays on in that app from then on.")
+                    .font(.caption).foregroundStyle(.secondary)
+                ForEach(settings.data.neverPauseFor, id: \.self) { key in
+                    HStack {
+                        Label("Stays on in " + Self.appName(key), systemImage: "play.circle")
+                        Spacer()
+                        Button(role: .destructive) { settings.data.neverPauseFor.removeAll { $0 == key } } label: {
+                            Image(systemName: "minus.circle.fill")
+                        }.buttonStyle(.borderless).help("Pause for it again")
+                    }
+                }
                 if let game = status.pausedForGame {
                     Label("Paused right now for \(game)", systemImage: "pause.circle.fill").foregroundStyle(.green)
                 }

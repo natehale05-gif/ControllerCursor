@@ -555,6 +555,7 @@ struct SettingsData: Codable, Equatable {
     var autoHideCursor = true
     var cursorHideSeconds = 3.0
     var extraGames: [String] = []
+    var neverPauseFor: [String] = []        // apps (or cloud:<site>) where Console Mode stays on
     var hintsMode: HintsMode = .autoHide
     var swipeTyping = true
     var largeSettingsWithController = true
@@ -617,6 +618,7 @@ struct SettingsData: Codable, Equatable {
         autoHideCursor = (try? c.decode(Bool.self, forKey: .autoHideCursor)) ?? d.autoHideCursor
         cursorHideSeconds = (try? c.decode(Double.self, forKey: .cursorHideSeconds)) ?? d.cursorHideSeconds
         extraGames = (try? c.decode([String].self, forKey: .extraGames)) ?? d.extraGames
+        neverPauseFor = (try? c.decode([String].self, forKey: .neverPauseFor)) ?? d.neverPauseFor
         hintsMode = (try? c.decode(HintsMode.self, forKey: .hintsMode)) ?? d.hintsMode
         swipeTyping = (try? c.decode(Bool.self, forKey: .swipeTyping)) ?? d.swipeTyping
         largeSettingsWithController = (try? c.decode(Bool.self, forKey: .largeSettingsWithController)) ?? d.largeSettingsWithController

@@ -5,6 +5,8 @@ import CoreHaptics
 protocol ControllerDelegate: AnyObject {
     /// Any deliberate controller input (button, stick, touchpad)
     func controllerActivity()
+    /// Held L3 + R3 while paused for a game: keep Console Mode on in this app
+    func resumeFromGame()
     func toggleKeyboard()
     var keyboardVisible: Bool { get }
     /// Something open wants the buttons (keyboard, panels, teleprompter, Dynamic Island); the sticks keep working unless keyboardVisible
@@ -241,11 +243,22 @@ final class ControllerManager {
 
     // MARK: Main loop
 
+    private var resumeChordStart: Date?
+
     private func tick() {
         let now = Date()
         let dt = min(now.timeIntervalSince(lastTick), 0.05)
         lastTick = now
         if let pad = controller?.extendedGamepad { publishLive(pad) }
+        if paused, let pad = controller?.extendedGamepad {
+            if pad.leftThumbstickButton?.isPressed == true && pad.rightThumbstickButton?.isPressed == true {
+                if resumeChordStart == nil { resumeChordStart = now }
+                if let t = resumeChordStart, now.timeIntervalSince(t) > 1 {
+                    resumeChordStart = nil
+                    DispatchQueue.main.async { self.delegate?.resumeFromGame() }
+                }
+            } else { resumeChordStart = nil }
+        }
         guard settings.data.enabled, !paused, let pad = controller?.extendedGamepad else {
             if !down.isEmpty { releaseAll() }
             touchLast = nil

@@ -235,7 +235,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
                 var title: CFTypeRef?
                 AXUIElementCopyAttributeValue(win as! AXUIElement, kAXTitleAttribute as CFString, &title)
                 let t0 = title as? String ?? ""
-                let cloud = GameDetector.cloudSites.first { t0.contains($0) }
+                let cloud = GameDetector.cloudSite(inTitle: t0)
                 DispatchQueue.main.async { self?.setCloudGame(cloud, pid: pid) }
                 if cloud == nil, mediaOn, let t = title as? String, let site = Self.videoSites.first(where: { t.contains($0) }) {
                     watching = true
@@ -303,9 +303,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
         controllers.applyGestureStates()
         let cloud = cloudGame.flatMap { $0.pid == app?.processIdentifier ? $0.name : nil }
         if cloud == nil { cloudGame = nil }
-        let game = settings.data.pauseInGames && (cloud != nil || GameDetector.isGame(app, extra: settings.data.extraGames))
+        pauseKey = cloud.map { "cloud:" + $0 } ?? app?.bundleIdentifier
+        let allowed = pauseKey.map { !settings.data.neverPauseFor.contains($0) } ?? true
+        let game = settings.data.pauseInGames && allowed
+            && (cloud != nil || GameDetector.isGame(app, extra: settings.data.extraGames))
         setPaused(game ? (cloud ?? app?.localizedName ?? "Game") : nil)
     }
+
+    /// What the current pause is for, so "keep Console Mode on here" can remember it
+    private var pauseKey: String?
+
+    func resumeFromGame() {
+        guard controllers.paused, let key = pauseKey else { return }
+        let name = status.pausedForGame ?? "this app"
+        if !settings.data.neverPauseFor.contains(key) { settings.data.neverPauseFor.append(key) }
+        setPaused(nil)
+        controllers.rumble(0.4)
+        toast.show("Console Mode stays on in \(name)", symbol: "gamecontroller.fill", tint: .systemBlue)
+    }
+
+    @objc private func menuKeepOnHere() { resumeFromGame() }
 
     /// GeForce NOW / Xbox Cloud Gaming open in the browser in front
     private var cloudGame: (pid: pid_t, name: String)?
@@ -329,7 +346,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
             setControllerMode(false)
             shrinkWork?.cancel()
             if displayScaler.restore() { lastDisplayChange = Date(); keyboard.pointRatio = 1 }
-            toast.show("\(gameName!) — Console Mode paused", symbol: "gamecontroller.fill", tint: .systemGreen)
+            toast.show("Paused for \(gameName!) · hold L3 + R3 to keep it on", symbol: "gamecontroller.fill", tint: .systemGreen)
         }
         rebuildMenu()
     }
@@ -1048,6 +1065,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
             let paused = item("Paused while \(game) is open", nil, symbol: "pause.circle")
             paused.isEnabled = false
             menu.addItem(paused)
+            menu.addItem(item("Keep Console Mode On in \(game)", #selector(menuKeepOnHere), symbol: "play.circle"))
         }
         if !status.hasAccessibility {
             menu.addItem(item("Allow Accessibility…", #selector(openAccessibility), symbol: "exclamationmark.triangle.fill"))
