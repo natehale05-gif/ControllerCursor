@@ -141,12 +141,14 @@ final class DynamicIsland: NSObject, ObservableObject, CLLocationManagerDelegate
     /// Grows when the pointer reaches the island; clicks elsewhere still reach the menu bar.
     /// Dragging files to the notch opens the drop targets.
     private func mouseMoved(dragging: Bool, up: Bool) {
-        let fileDrag = dragging && NSPasteboard(name: .drag).changeCount != dragChange
-        let reach: CGFloat = fileDrag ? 40 : 2
-        let inside = islandRect.insetBy(dx: -reach, dy: -reach).contains(NSEvent.mouseLocation) && (!dragging || fileDrag)
-        if let p = panel, p.ignoresMouseEvents == inside { p.ignoresMouseEvents = !inside }
         let pb = NSPasteboard(name: .drag)
+        let fileDrag = dragging && pb.changeCount != dragChange
         if up { dragChange = pb.changeCount }
+        // A press that wiggles a little (trackpad clicks do) or a window being dragged leaves the island as it was,
+        // so a click on the island always lands, and a window dragged past it never gets caught
+        if dragging && !fileDrag { return }
+        let inside = (fileDrag ? islandRect.insetBy(dx: -40, dy: -40) : hitRect).contains(NSEvent.mouseLocation)
+        if let p = panel, p.ignoresMouseEvents == inside { p.ignoresMouseEvents = !inside }
         // Only a real file drag that started just now (dragging a window leaves the drag pasteboard alone)
         if dragging, inside, !dropping, tools.islandShelf, pb.changeCount != dragChange {
             if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
@@ -176,17 +178,22 @@ final class DynamicIsland: NSObject, ObservableObject, CLLocationManagerDelegate
 
     /// The panel stays at the expanded size so it can grow smoothly; SwiftUI draws only the island part
     func layout() {
-        guard let s = screen, let p = panel else { panel?.orderOut(nil); return }
+        guard let s = screen, let p = panel else {
+            expanded = false; hovering = false; wasInside = false
+            panel?.orderOut(nil); return
+        }
         let w = Self.expandedSize.width + 40, h = Self.expandedSize.height + 40
         p.setFrame(NSRect(x: s.frame.midX - w / 2, y: s.frame.maxY - h, width: w, height: h), display: true)
         p.ignoresMouseEvents = true
+        expanded = false; hovering = false; wasInside = false
+        if !suspended, tools.islandEnabled, !p.isVisible { p.orderFrontRegardless() }
     }
 
     // MARK: Updates
 
     private func refresh() {
         // Safety net: never keep catching clicks when the pointer isn't on the island
-        if let p = panel, !p.ignoresMouseEvents, !pointerInside, !dropping {
+        if let p = panel, !p.ignoresMouseEvents, !pointerInside, !dropping, NSEvent.pressedMouseButtons == 0 {
             p.ignoresMouseEvents = true
             if wasInside { wasInside = false; hover(false) }
         }
@@ -216,7 +223,9 @@ final class DynamicIsland: NSObject, ObservableObject, CLLocationManagerDelegate
         return CGSize(width: collapsedWidth + (hovering ? 24 : 0), height: collapsedHeight + (hovering ? 6 : 0))
     }
 
-    var pointerInside: Bool { islandRect.contains(NSEvent.mouseLocation) }
+    /// Where the island answers the pointer: a little past its edges, and always including the very top row of pixels
+    var hitRect: NSRect { islandRect.insetBy(dx: -3, dy: -3) }
+    var pointerInside: Bool { hitRect.contains(NSEvent.mouseLocation) }
 
     /// Size of the curves where the island meets the menu bar
     var flare: CGFloat { expanded || dropping ? 14 : (hovering || hasActivity ? 8 : 6) }

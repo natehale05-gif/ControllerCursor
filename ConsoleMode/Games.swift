@@ -6,12 +6,9 @@ enum GameDetector {
     /// Apps that handle controllers themselves
     static let builtIn: Set<String> = [
         "com.valvesoftware.steam",          // Steam / Big Picture
-        "com.apple.games",                  // Apple Games
         "com.nvidia.gfnpc.mall",            // GeForce NOW
         "com.nvidia.geforcenow",
         "com.nvidia.gfnpc",
-        "com.apple.GameCenter",
-        "com.apple.gamecenter",
         "com.epicgames.EpicGamesLauncher",
         "com.blizzard.bnetlauncher",
         "com.heroicgameslauncher.hgl",
@@ -25,6 +22,8 @@ enum GameDetector {
 
     private static var cache: [String: Bool] = [:]
 
+    static let notGames: Set<String> = ["com.apple.games", "com.apple.GameCenter", "com.apple.gamecenter", "com.apple.AppStore"]
+
     /// Cloud gaming in a browser tab
     static let cloudSites = ["GeForce NOW", "Xbox Cloud Gaming", "Boosteroid", "Amazon Luna", "Shadow PC"]
 
@@ -36,6 +35,8 @@ enum GameDetector {
             return true
         }
         guard let id = app.bundleIdentifier else { return false }
+        // Apple's Games app and Game Center are libraries you browse with the cursor, not games
+        if notGames.contains(id) { return false }
         if extra.contains(id) || builtIn.contains(id) || id.hasPrefix("com.nvidia.") { return true }
         if let known = cache[id] { return known }
         var game = false
