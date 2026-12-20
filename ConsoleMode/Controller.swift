@@ -1,6 +1,7 @@
 import AppKit
 import GameController
 import CoreHaptics
+import IOKit
 
 protocol ControllerDelegate: AnyObject {
     /// Any deliberate controller input (button, stick, touchpad)
@@ -95,8 +96,15 @@ final class ControllerManager {
     private let holdTime: TimeInterval = 0.5
 
     var name: String { controller?.vendorName ?? "No controller" }
-    var batteryLevel: Float? { controller?.battery.map { $0.batteryLevel } }
-    var charging: Bool { controller?.battery?.batteryState == .charging }
+    /// Apple's reading often comes back empty or 0% for a DualSense on the Mac, so fall back to the
+    /// percentage macOS itself shows in the Bluetooth menu
+    var batteryLevel: Float? {
+        guard controller != nil else { return nil }
+        if let b = controller?.battery, b.batteryState != .unknown, b.batteryLevel > 0.01 { return b.batteryLevel }
+        HIDBattery.refreshIfNeeded()
+        return HIDBattery.percent.map { Float($0) / 100 } ?? controller?.battery.flatMap { $0.batteryLevel > 0.01 ? $0.batteryLevel : nil }
+    }
+    var charging: Bool { controller?.battery?.batteryState == .charging || HIDBattery.charging }
 
     func start() {
         GCController.shouldMonitorBackgroundEvents = true
@@ -776,5 +784,45 @@ final class ControllerManager {
             touchClicked = false
             touchLast = nil
         }
+    }
+}
+
+
+/// Reads a game controller's battery from the I/O Registry (what the Bluetooth menu shows)
+enum HIDBattery {
+    private(set) static var percent: Int?
+    private(set) static var charging = false
+    private static var lastRead = Date.distantPast
+    private static var reading = false
+
+    static func refreshIfNeeded() {
+        guard !reading, Date().timeIntervalSince(lastRead) > 20 else { return }
+        reading = true
+        lastRead = Date()
+        DispatchQueue.global(qos: .utility).async {
+            let found = read()
+            DispatchQueue.main.async { percent = found?.0; charging = found?.1 ?? false; reading = false }
+        }
+    }
+
+    private static func read() -> (Int, Bool)? {
+        let names = ["dualsense", "wireless controller", "dualshock", "xbox", "controller", "gamepad"]
+        for cls in ["AppleDeviceManagementHIDEventService", "IOHIDDevice", "AppleUserHIDEventService"] {
+            var iter: io_iterator_t = 0
+            guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(cls), &iter) == KERN_SUCCESS else { continue }
+            defer { IOObjectRelease(iter) }
+            var service = IOIteratorNext(iter)
+            while service != 0 {
+                defer { IOObjectRelease(service); service = IOIteratorNext(iter) }
+                func prop(_ key: String) -> Any? {
+                    IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
+                }
+                guard let pct = prop("BatteryPercent") as? Int else { continue }
+                let product = (prop("Product") as? String ?? "").lowercased()
+                guard names.contains(where: { product.contains($0) }) else { continue }
+                return (max(0, min(100, pct)), false)   // charging comes from Apple's reading
+            }
+        }
+        return nil
     }
 }
