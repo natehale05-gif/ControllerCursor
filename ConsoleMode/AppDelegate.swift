@@ -237,7 +237,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
                 let t0 = title as? String ?? ""
                 let cloud = GameDetector.cloudSite(inTitle: t0)
                 DispatchQueue.main.async { self?.setCloudGame(cloud, pid: pid) }
-                if cloud == nil, mediaOn, let t = title as? String, let site = Self.videoSites.first(where: { t.contains($0) }) {
+                if cloud == nil, let t = title as? String, let site = Self.videoSites.first(where: { t.contains($0) }) {
                     watching = true
                     // "Video title - YouTube" → "Video title"
                     var name = t
@@ -250,7 +250,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
                 }
             }
             if !watching { DispatchQueue.main.async { if DynamicIsland.shared.browserMedia != nil { DynamicIsland.shared.browserMedia = nil } } }
-            DispatchQueue.main.async { self?.mediaCheckBusy = false; self?.applyMediaSite(watching) }
+            // The island still shows what's playing; the buttons only change if Media buttons are turned on
+            DispatchQueue.main.async { self?.mediaCheckBusy = false; self?.applyMediaSite(watching && mediaOn) }
         }
     }
 

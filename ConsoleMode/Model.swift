@@ -569,13 +569,13 @@ struct SettingsData: Codable, Equatable {
     var gyroInvertY = false
     var adaptiveTriggers = true
     var touchpadGestures = true
-    var mediaMode = true
+    var mediaMode = false
     var iCloudSync = false
     var keepAwake = true
     /// Quick Menu wheel, clockwise from the top
     var wheel: [ActionKind] = Defaults.wheel
     var tools = ToolSettings()
-    var layoutVersion = 10
+    var layoutVersion = 11
     var lightRed = 0.0, lightGreen = 0.35, lightBlue = 1.0
 
     init() {}
@@ -668,6 +668,12 @@ struct SettingsData: Codable, Equatable {
                 profiles[i].base[.square] = Defaults.b(.videoFullScreen, hold: .captions)
             }
             layoutVersion = 10
+        }
+        // 4.1.8: no automatic Media buttons; YouTube and video apps use your normal buttons
+        if layoutVersion < 11 {
+            mediaMode = false
+            for i in profiles.indices where profiles[i].id == Defaults.mediaProfile.id { profiles[i].apps = [] }
+            layoutVersion = 11
         }
     }
 }
@@ -762,8 +768,7 @@ enum Defaults {
         m[.r2] = b(.leftClick)
         return Profile(id: UUID(uuidString: "5A1C0DE0-0000-4000-8000-000000000003")!, name: "Media", style: .playstation,
                        base: m, quickMenu: quickMenu,
-                       apps: ["com.apple.TV", "com.apple.QuickTimePlayerX", "org.videolan.vlc", "com.colliderli.iina",
-                              "com.plexapp.plexmediaplayer", "com.firecore.infuse", "tv.plex.desktop"])
+                       apps: [])
     }()
 
     static func b(_ k: ActionKind, hold: ActionKind = .none) -> ButtonBinding {
