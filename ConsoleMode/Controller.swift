@@ -7,6 +7,8 @@ protocol ControllerDelegate: AnyObject {
     func controllerActivity()
     /// Held L3 + R3 while paused for a game: keep Console Mode on in this app
     func resumeFromGame()
+    /// A controller click just finished (a text box may have focus now)
+    func controllerClicked()
     func toggleKeyboard()
     var keyboardVisible: Bool { get }
     /// Something open wants the buttons (keyboard, panels, teleprompter, Dynamic Island); the sticks keep working unless keyboardVisible
@@ -500,7 +502,7 @@ final class ControllerManager {
             }
         case .leftClick:
             if phase == .down || phase == .tap { out.leftButton(down: true); rumble(0.4) }
-            if phase == .up || phase == .tap { out.leftButton(down: false) }
+            if phase == .up || phase == .tap { out.leftButton(down: false); delegate?.controllerClicked() }
         case .rightClick:
             if isStart { out.rightClick(); rumble(0.4) }
         case .middleClick:

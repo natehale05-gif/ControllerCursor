@@ -313,6 +313,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ControllerDelegate {
     /// What the current pause is for, so "keep Console Mode on here" can remember it
     private var pauseKey: String?
 
+    func controllerClicked() {
+        guard settings.data.autoKeyboard, !keyboard.isVisible else { return }
+        // Give the page a moment to focus the box, then check off the main thread
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            guard let self, self.snap.focusedIsTextInput() else { return }
+            DispatchQueue.main.async {
+                guard !self.keyboard.isVisible, !self.controllers.paused else { return }
+                self.toggleKeyboard()
+            }
+        }
+    }
+
     func resumeFromGame() {
         guard controllers.paused, let key = pauseKey else { return }
         let name = status.pausedForGame ?? "this app"

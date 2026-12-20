@@ -555,6 +555,7 @@ struct SettingsData: Codable, Equatable {
     var autoHideCursor = true
     var cursorHideSeconds = 3.0
     var extraGames: [String] = []
+    var autoKeyboard = true                    // clicking a search bar or text box opens the keyboard
     var neverPauseFor: [String] = []        // apps (or cloud:<site>) where Console Mode stays on
     var hintsMode: HintsMode = .autoHide
     var swipeTyping = true
@@ -574,7 +575,7 @@ struct SettingsData: Codable, Equatable {
     /// Quick Menu wheel, clockwise from the top
     var wheel: [ActionKind] = Defaults.wheel
     var tools = ToolSettings()
-    var layoutVersion = 9
+    var layoutVersion = 10
     var lightRed = 0.0, lightGreen = 0.35, lightBlue = 1.0
 
     init() {}
@@ -619,6 +620,7 @@ struct SettingsData: Codable, Equatable {
         cursorHideSeconds = (try? c.decode(Double.self, forKey: .cursorHideSeconds)) ?? d.cursorHideSeconds
         extraGames = (try? c.decode([String].self, forKey: .extraGames)) ?? d.extraGames
         neverPauseFor = (try? c.decode([String].self, forKey: .neverPauseFor)) ?? d.neverPauseFor
+        autoKeyboard = (try? c.decode(Bool.self, forKey: .autoKeyboard)) ?? d.autoKeyboard
         hintsMode = (try? c.decode(HintsMode.self, forKey: .hintsMode)) ?? d.hintsMode
         swipeTyping = (try? c.decode(Bool.self, forKey: .swipeTyping)) ?? d.swipeTyping
         largeSettingsWithController = (try? c.decode(Bool.self, forKey: .largeSettingsWithController)) ?? d.largeSettingsWithController
@@ -658,6 +660,14 @@ struct SettingsData: Codable, Equatable {
                 profiles[i].base[.touchpad] = Defaults.b(.playPause)
             }
             layoutVersion = 9
+        }
+        // 4.1.7: △ opens the keyboard on YouTube too (search bars); □ makes the video full screen
+        if layoutVersion < 10 {
+            for i in profiles.indices where profiles[i].id == Defaults.mediaProfile.id && profiles[i].base[.triangle] == Defaults.b(.videoFullScreen, hold: .voiceTyping) {
+                profiles[i].base[.triangle] = Defaults.b(.keyboard, hold: .voiceTyping)
+                profiles[i].base[.square] = Defaults.b(.videoFullScreen, hold: .captions)
+            }
+            layoutVersion = 10
         }
     }
 }
@@ -741,8 +751,8 @@ enum Defaults {
         var m = base
         m[.touchpad] = b(.playPause)          // ✕ stays a click, so the page still works
         m[.circle] = b(.escape, hold: .closeWindow)
-        m[.square] = b(.captions)
-        m[.triangle] = b(.videoFullScreen, hold: .voiceTyping)
+        m[.square] = b(.videoFullScreen, hold: .captions)
+        m[.triangle] = b(.keyboard, hold: .voiceTyping)    // same as everywhere: type in the search bar
         m[.left] = b(.seekBack)
         m[.right] = b(.seekForward)
         m[.up] = b(.volumeUp)

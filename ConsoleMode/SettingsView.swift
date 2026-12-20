@@ -635,6 +635,7 @@ struct DisplayPane: View {
                 Toggle("Bigger text in Settings while using the controller", isOn: $settings.data.largeSettingsWithController)
             }
             Section("On-Screen Keyboard") {
+                Toggle("Open it when I click a search bar or text box", isOn: $settings.data.autoKeyboard)
                 Toggle("Swipe typing with the touchpad", isOn: $settings.data.swipeTyping)
                 Picker("Key Size", selection: $settings.data.keyboardKeySize) {
                     Text("Small").tag(52.0)
